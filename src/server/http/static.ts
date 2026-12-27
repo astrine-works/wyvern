@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Handler } from 'hono';
 
@@ -19,7 +19,9 @@ export function serveWeb(): Handler {
 	const files = new Map<string, string>();
 	if (existsSync(dir)) {
 		for (const f of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-			if (f.isFile()) files.set(`/${join(f.parentPath, f.name).slice(dir.length)}`, join(f.parentPath, f.name));
+			if (!f.isFile()) continue;
+			const file = join(f.parentPath, f.name);
+			files.set(`/${file.slice(dir.length).replaceAll(sep, '/')}`, file); // Windows has backslashes
 		}
 	}
 	const cache = new Map<string, Buffer<ArrayBuffer>>();
