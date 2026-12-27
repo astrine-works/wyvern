@@ -98,7 +98,7 @@ export function ConnectAll() {
 				)}
 			</div>
 			{waiting.length > 0 && (
-				<Section title="Let Wyvern in" actions={<Tabs label="How Wyvern gets in" value={way} onChange={setHow} options={[['password', 'Use a password once'], ['ready', 'The key is already there']]} />}>
+				<Section title="Let Wyvern in" actions={<Tabs label="How Wyvern gets in" value={way} onChange={setHow} options={[['password', 'Password, once'], ['ready', 'Key is already there']]} />}>
 					<form onSubmit={connect} className="flex flex-col items-start gap-3 p-3">
 						{way === 'password' ? (
 							<>
