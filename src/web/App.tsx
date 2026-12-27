@@ -69,7 +69,7 @@ function Shell() {
 				<Link href="/" className="flex shrink-0 items-center gap-2.5 text-base font-semibold md:w-50">
 					<img src="/icon.svg" alt="" width={20} height={20} /> wyvern
 				</Link>
-				<button type="button" onClick={openPalette} className="flex h-7 w-full min-w-0 max-w-90 items-center gap-2 rounded-md border border-line bg-surface px-2 text-muted hover:text-fg">
+				<button type="button" onClick={openPalette} className="input flex h-7 min-w-0 max-w-90 items-center gap-2 px-2 text-muted hover:text-fg">
 					<Search size={13} className="shrink-0" /> <span className="truncate">Search or run</span>
 					<kbd className="ml-auto shrink-0 font-sans text-xs max-sm:hidden">Ctrl K</kbd>
 				</button>
@@ -96,7 +96,7 @@ function Shell() {
 				{active >= 0 && (
 					<span
 						aria-hidden
-						className="absolute top-3 right-3 left-3 h-9 rounded-lg bg-raised transition-transform duration-200 ease-out max-md:hidden"
+						className="lit absolute top-3 right-3 left-3 h-9 rounded-lg transition-transform duration-[240ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] max-md:hidden"
 						style={{ transform: `translateY(${active * 38}px)` }}
 					/>
 				)}
@@ -105,7 +105,7 @@ function Shell() {
 						key={href}
 						href={href}
 						aria-current={i === active ? 'page' : undefined}
-						className={`relative flex h-9 items-center gap-3 rounded-lg px-3 font-medium transition-colors duration-200 ${i === active ? 'text-accent' : 'text-muted hover:text-fg'}`}
+						className={`relative flex h-9 items-center gap-3 rounded-lg px-3 font-medium transition-colors duration-200 ${i === active ? 'text-white max-md:text-accent' : 'text-muted hover:text-fg'}`}
 					>
 						<Icon size={16} /> <span className="max-md:sr-only">{label}</span>
 					</Link>

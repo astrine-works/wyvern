@@ -76,7 +76,7 @@ export function RunPage() {
 								const ids = servers.filter((s) => s.tags.includes(t)).map((s) => s.id);
 								const on = ids.every((id) => chosen.has(id));
 								return (
-									<button key={t} type="button" aria-pressed={on} onClick={() => toggle(ids)} className={`h-6 rounded border px-2 text-xs ${on ? 'border-accent text-accent' : 'border-line text-muted hover:text-fg'}`}>
+									<button key={t} type="button" aria-pressed={on} onClick={() => toggle(ids)} className="chip">
 										{t}
 									</button>
 								);

@@ -166,7 +166,7 @@ function Browser({ server: s, path, sudo, to }: { server: ServerView; path: stri
 						</button>
 					)}
 					{canSudo && (
-						<button type="button" className={`btn ${sudo ? 'text-accent' : 'btn-ghost'}`} aria-pressed={sudo} title="Work with files as root" onClick={() => navigate(sudo ? to(path).replace('&sudo=1', '') : to(path, { sudo: '1' }))}>
+						<button type="button" className={`btn ${sudo ? '' : 'btn-ghost'}`} aria-pressed={sudo} title="Work with files as root" onClick={() => navigate(sudo ? to(path).replace('&sudo=1', '') : to(path, { sudo: '1' }))}>
 							<ShieldCheck size={13} /> As root
 						</button>
 					)}

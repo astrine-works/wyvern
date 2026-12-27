@@ -111,13 +111,13 @@ function Palette({ close }: { close: (item?: Item) => void }) {
 						id={`palette-${n}`}
 						role="option"
 						aria-selected={n === at}
-						className={`flex h-8 cursor-pointer items-center gap-2 rounded-md px-2.5 ${n === at ? 'bg-raised text-accent' : ''}`}
+						className={`flex h-8 cursor-pointer items-center gap-2 rounded-md px-2.5 ${n === at ? 'lit' : ''}`}
 						onPointerMove={() => setAt(n)}
 						onClick={() => close(i)}
 					>
 						{i.server && <StateIcon state={i.server.state} size={12} />}
 						<span className="truncate">{i.label}</span>
-						<span className="ml-auto text-xs text-muted">{i.hint}</span>
+						<span className={`ml-auto text-xs ${n === at ? 'opacity-75' : 'text-muted'}`}>{i.hint}</span>
 					</li>
 				))}
 				{!found.length && <li className="px-2.5 py-6 text-center text-muted">Nothing matches</li>}

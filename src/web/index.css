@@ -13,6 +13,8 @@
 	--color-muted: #948da6;
 	--color-accent: #a78bfa;
 	--color-accent-fill: #7c3aed;
+	--color-fill-top: #8b55f2;
+	--color-fill-bottom: #6527d8;
 	--color-ok: #4ade80;
 	--color-warn: #fbbf24;
 	--color-crit: #f87171;
@@ -30,8 +32,21 @@
 	--text-lg--line-height: 26px;
 }
 
+/* registered, so gradients can fade between colors */
+@property --top {
+	syntax: "<color>";
+	inherits: false;
+	initial-value: transparent;
+}
+@property --bottom {
+	syntax: "<color>";
+	inherits: false;
+	initial-value: transparent;
+}
+
 @layer base {
 	:root {
+		interpolate-size: allow-keywords;
 		color-scheme: dark;
 		accent-color: var(--color-accent-fill);
 		scrollbar-color: var(--color-line) transparent;
@@ -60,58 +75,234 @@
 	summary {
 		cursor: pointer;
 	}
+	a,
+	button,
+	summary,
+	label,
+	li {
+		transition: color 0.15s, background-color 0.15s;
+	}
+	input[type="checkbox"] {
+		--top: #0b0910;
+		--bottom: #131019;
+		display: inline-grid;
+		flex-shrink: 0;
+		place-content: center;
+		width: 16px;
+		height: 16px;
+		border: 1px solid color-mix(in oklab, var(--color-line) 70%, var(--color-muted));
+		border-radius: 5px;
+		appearance: none;
+		background: linear-gradient(var(--top), var(--bottom)) border-box;
+		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4);
+		vertical-align: middle;
+		transition: --top 0.15s, --bottom 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+	}
+	input[type="checkbox"]::before {
+		content: "";
+		width: 10px;
+		height: 10px;
+		background: #fff;
+		clip-path: polygon(14% 47%, 4% 58%, 38% 90%, 97% 22%, 86% 12%, 37% 68%);
+		opacity: 0;
+		transform: scale(0.3) rotate(-12deg);
+		transition: transform 0.18s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.1s;
+	}
+	input[type="checkbox"]:hover:not(:disabled) {
+		border-color: var(--color-accent);
+	}
+	input[type="checkbox"]:active:not(:disabled) {
+		transform: scale(0.88);
+	}
+	input[type="checkbox"]:checked {
+		--top: var(--color-fill-top);
+		--bottom: var(--color-fill-bottom);
+		border-color: var(--color-fill-bottom);
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
+	}
+	input[type="checkbox"]:checked::before {
+		opacity: 1;
+		transform: none;
+	}
+	input[type="checkbox"]:focus-visible {
+		border-radius: 5px;
+	}
+	input[type="checkbox"]:disabled {
+		opacity: 0.5;
+	}
+	/* closed dialogs stay for a moment to fade, but the page behind is usable at once */
+	dialog {
+		opacity: 0;
+		filter: blur(4px);
+		transform: translateY(4px) scale(0.98);
+		transition: opacity 0.14s, filter 0.14s, transform 0.14s, overlay 0.14s allow-discrete, display 0.14s allow-discrete;
+	}
+	dialog[open] {
+		opacity: 1;
+		filter: none;
+		transform: none;
+	}
 	dialog::backdrop {
 		background: rgb(4 3 6 / 0.7);
+		opacity: 0;
+		transition: opacity 0.14s, overlay 0.14s allow-discrete, display 0.14s allow-discrete;
+	}
+	dialog[open]::backdrop {
+		opacity: 1;
+	}
+	details::details-content {
+		height: 0;
+		overflow: clip;
+		opacity: 0;
+		transition: height 0.2s ease-out, opacity 0.2s, content-visibility 0.2s allow-discrete;
+	}
+	details[open]::details-content {
+		height: auto;
+		opacity: 1;
 	}
 }
 
+/*
+ * Depth. Light falls from above: things to press are raised, with a gradient and a bright top edge,
+ * things to type in are sunk, and what is selected is lit in the accent color.
+ */
 @layer components {
 	.btn {
+		--top: #221d2e;
+		--bottom: #15121d;
+		--edge: rgb(255 255 255 / 0.09);
+		--drop: rgb(0 0 0 / 0.45);
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		gap: 6px;
 		height: 28px;
 		padding: 0 10px;
-		border: 1px solid var(--color-line);
-		border-radius: 6px;
-		background: var(--color-raised);
+		border: 1px solid #2b263a;
+		border-radius: 8px;
+		background: linear-gradient(var(--top), var(--bottom)) border-box;
+		box-shadow: inset 0 1px 0 var(--edge), 0 1px 2px var(--drop);
 		color: var(--color-fg);
 		font-weight: 500;
 		white-space: nowrap;
-		transition: border-color 0.15s, background-color 0.15s, color 0.15s, transform 0.1s;
-	}
-	.btn:active:not(:disabled) {
-		transform: scale(0.97);
+		transition: --top 0.18s, --bottom 0.18s, border-color 0.18s, box-shadow 0.18s, color 0.18s, opacity 0.18s, transform 0.12s;
 	}
 	.btn:hover:not(:disabled) {
-		border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-line));
+		--top: #2d273c;
+		--bottom: #1b1725;
+		--edge: rgb(255 255 255 / 0.14);
+		border-color: #3b3450;
+	}
+	.btn:active:not(:disabled) {
+		--top: #14111b;
+		--bottom: #1b1725;
+		--edge: rgb(0 0 0 / 0.35);
+		transform: scale(0.97);
+	}
+	.btn:focus-visible {
+		border-radius: 8px;
 	}
 	.btn:disabled {
 		opacity: 0.5;
 	}
 	.btn-primary {
-		border-color: transparent;
-		background: var(--color-accent-fill);
+		--top: var(--color-fill-top);
+		--bottom: var(--color-fill-bottom);
+		--edge: rgb(255 255 255 / 0.3);
+		border-color: var(--color-fill-bottom);
 		color: #fff;
 	}
 	.btn-primary:hover:not(:disabled) {
-		border-color: transparent;
-		background: color-mix(in oklab, var(--color-accent-fill) 88%, #000);
+		--top: #9461f5;
+		--bottom: #7034e2;
+		--edge: rgb(255 255 255 / 0.38);
+		border-color: #7034e2;
+	}
+	.btn-primary:active:not(:disabled) {
+		--top: #5f24cc;
+		--bottom: #7034e2;
+		--edge: rgb(0 0 0 / 0.25);
 	}
 	.btn-danger {
-		border-color: color-mix(in oklab, var(--color-crit) 40%, var(--color-line));
+		--top: #33181f;
+		--bottom: #211016;
+		border-color: #4d2530;
 		color: var(--color-crit);
 	}
+	.btn-danger:hover:not(:disabled) {
+		--top: #431e27;
+		--bottom: #2b141b;
+		border-color: #6b303c;
+	}
+	.btn-danger:active:not(:disabled) {
+		--top: #211016;
+		--bottom: #2b141b;
+	}
 	.btn-ghost {
+		--top: transparent;
+		--bottom: transparent;
+		--edge: transparent;
+		--drop: transparent;
 		border-color: transparent;
-		background: transparent;
 		color: var(--color-muted);
 	}
 	.btn-ghost:hover:not(:disabled) {
-		border-color: transparent;
-		background: var(--color-raised);
+		--top: #221d2e;
+		--bottom: #15121d;
+		--edge: rgb(255 255 255 / 0.08);
+		border-color: #2b263a;
 		color: var(--color-fg);
+	}
+	.lit,
+	.btn[aria-pressed="true"],
+	.chip[aria-pressed="true"] {
+		--top: #47307c;
+		--bottom: #2c1d52;
+		--edge: rgb(255 255 255 / 0.17);
+		--drop: rgb(0 0 0 / 0.45);
+		border-color: #523a8c;
+		color: #fff;
+	}
+	.lit {
+		background: linear-gradient(var(--top), var(--bottom));
+		box-shadow: inset 0 1px 0 var(--edge), 0 1px 3px var(--drop);
+	}
+	.btn[aria-pressed="true"]:hover:not(:disabled),
+	.chip[aria-pressed="true"]:hover {
+		--top: #533a8f;
+		--bottom: #352462;
+		border-color: #6549a8;
+	}
+	.chip {
+		--top: #1b1724;
+		--bottom: #121018;
+		--edge: rgb(255 255 255 / 0.06);
+		--drop: rgb(0 0 0 / 0.35);
+		height: 24px;
+		padding: 0 8px;
+		border: 1px solid var(--color-line);
+		border-radius: 7px;
+		background: linear-gradient(var(--top), var(--bottom)) border-box;
+		box-shadow: inset 0 1px 0 var(--edge), 0 1px 2px var(--drop);
+		color: var(--color-muted);
+		font-size: 11.5px;
+		transition: --top 0.18s, --bottom 0.18s, border-color 0.18s, box-shadow 0.18s, color 0.18s, transform 0.12s;
+	}
+	.chip:hover {
+		--top: #262033;
+		--bottom: #181421;
+		border-color: #3b3450;
+		color: var(--color-fg);
+	}
+	.chip:active {
+		transform: scale(0.95);
+	}
+	/* placed under the marked element by <Slider>, which also hides it until then */
+	.slider {
+		position: absolute;
+		left: 0;
+		pointer-events: none;
+		transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	.btn-icon {
 		width: 28px;
@@ -121,17 +312,87 @@
 		width: 100%;
 		height: 30px;
 		padding: 0 9px;
-		border: 1px solid var(--color-line);
-		border-radius: 6px;
-		background: var(--color-bg);
+		--top: #08070b;
+		--bottom: #110e17;
+		--ring: transparent;
+		border: 1px solid #2b263a;
+		border-radius: 8px;
+		background: linear-gradient(var(--top), var(--bottom)) border-box;
+		box-shadow: 0 0 0 3px var(--ring), 0 1px 0 rgb(255 255 255 / 0.05), inset 0 1px 3px rgb(0 0 0 / 0.55);
 		color: var(--color-fg);
+		transition: --top 0.18s, --bottom 0.18s, border-color 0.18s, box-shadow 0.18s, color 0.18s;
 	}
 	.input::placeholder {
 		color: color-mix(in oklab, var(--color-muted) 75%, transparent);
+		transition: opacity 0.18s;
 	}
-	.input:focus-visible {
-		outline-offset: -1px;
-		border-radius: 6px;
+	.input:hover:not(:disabled) {
+		border-color: #423a59;
+	}
+	.input:focus::placeholder {
+		opacity: 0.55;
+	}
+	.input:focus-visible,
+	.input:focus-visible:hover {
+		--top: #0c0a12;
+		--bottom: #17131f;
+		--ring: color-mix(in oklab, var(--color-accent) 28%, transparent);
+		border-color: var(--color-accent);
+		border-radius: 8px;
+		outline-color: transparent; /* still drawn in forced-colors mode, where shadows are not */
+	}
+	.input:user-invalid:not(:focus) {
+		--ring: color-mix(in oklab, var(--color-crit) 16%, transparent);
+		border-color: var(--color-crit);
+	}
+	/* browsers paint filled-in fields their own color, and only a shadow covers it */
+	.input:autofill {
+		box-shadow: 0 0 0 3px var(--ring), 0 1px 0 rgb(255 255 255 / 0.05), inset 0 0 0 40px #0d0b12;
+		-webkit-text-fill-color: var(--color-fg);
+	}
+	/* a select is pressed, not typed in */
+	select.input {
+		--top: #221d2e;
+		--bottom: #15121d;
+		padding-right: 26px;
+		appearance: none;
+		background:
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23948da6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E") right 9px center / 10px 6px no-repeat,
+			linear-gradient(var(--top), var(--bottom)) border-box;
+		box-shadow: 0 0 0 3px var(--ring), 0 1px 2px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.09);
+	}
+	select.input:hover:not(:disabled),
+	select.input:focus-visible {
+		--top: #2d273c;
+		--bottom: #1b1725;
+	}
+	select.input option {
+		background: var(--color-raised);
+	}
+	.field-label {
+		font-weight: 500;
+		transition: color 0.18s;
+	}
+	label:focus-within > .field-label {
+		color: var(--color-accent);
+	}
+	progress {
+		overflow: hidden;
+		border-radius: 99px;
+		appearance: none;
+		background: var(--color-line);
+	}
+	progress::-webkit-progress-bar {
+		background: transparent;
+	}
+	progress::-webkit-progress-value {
+		border-radius: 99px;
+		background: linear-gradient(var(--color-accent), var(--color-fill-top));
+		transition: width 0.2s;
+	}
+	progress::-moz-progress-bar {
+		border-radius: 99px;
+		background: linear-gradient(var(--color-accent), var(--color-fill-top));
 	}
 	textarea.input {
 		height: auto;
@@ -231,6 +492,13 @@
 		transform: translateY(8px) scale(0.98);
 	}
 }
+@keyframes leave {
+	to {
+		opacity: 0;
+		filter: blur(4px);
+		transform: translateX(8px);
+	}
+}
 @keyframes fade {
 	from {
 		opacity: 0;
@@ -280,6 +548,12 @@
 .lift {
 	animation: lift 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+.leave {
+	animation: leave 0.14s ease-in forwards;
+}
+form p[role="alert"] {
+	animation: enter 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
 dialog[open]::backdrop {
 	animation: fade 0.18s ease-out;
 }
@@ -306,6 +580,15 @@ dialog[open]::backdrop {
 }
 .xterm .xterm-viewport {
 	background: transparent !important;
+}
+
+@media (forced-colors: active) {
+	input[type="checkbox"] {
+		appearance: auto;
+	}
+	.slider {
+		background: Highlight;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {

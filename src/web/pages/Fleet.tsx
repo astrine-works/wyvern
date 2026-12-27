@@ -73,7 +73,7 @@ export function Fleet() {
 								type="button"
 								aria-pressed={t === tag}
 								onClick={() => setTag(t === tag ? null : t)}
-								className={`h-6 rounded border px-2 text-xs ${t === tag ? 'border-accent text-accent' : 'border-line text-muted hover:text-fg'}`}
+								className="chip"
 							>
 								{t}
 							</button>

@@ -205,12 +205,12 @@ export default function TerminalTab({ server: s }: { server: ServerView }) {
 			<div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1">
 				<div role="tablist" aria-label="Terminals" className="flex min-w-0 gap-1 overflow-x-auto">
 					{tabs.map((t) => (
-						<div key={t.id} className={`flex h-7 items-center rounded-md ${t.id === active ? 'bg-raised text-accent' : 'text-muted'}`}>
+						<div key={t.id} className={`flex h-7 items-center rounded-md transition-colors duration-200 ${t.id === active ? 'lit' : 'text-muted hover:text-fg'}`}>
 							<button type="button" role="tab" aria-selected={t.id === active} className="h-full max-w-44 truncate pl-2.5" onClick={() => setGroup(s.id, (g) => ({ ...g, active: t.id }))}>
 								{t.title}
 								{!t.panes.some((p) => p.open) && <span className="text-muted"> (ended)</span>}
 							</button>
-							<button type="button" className="px-1.5 text-muted hover:text-fg" aria-label={`Close ${t.title}`} onClick={() => close(t)}>
+							<button type="button" className="px-1.5 opacity-60 transition-opacity hover:opacity-100" aria-label={`Close ${t.title}`} onClick={() => close(t)}>
 								<X size={12} />
 							</button>
 						</div>

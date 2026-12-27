@@ -1,5 +1,5 @@
 import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Copy, KeyRound, LoaderCircle, ShieldAlert, TriangleAlert } from 'lucide-react';
-import { Component, type KeyboardEvent, type ReactNode, useState } from 'react';
+import { Component, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import type { ConnState, ServerView } from '../../shared/api.ts';
 import { attempt, type Failure, type Loaded } from '../lib/api.ts';
 import { duration } from '../lib/format.ts';
@@ -167,16 +167,35 @@ export function Section({ title, actions, children, className = '' }: { title: R
 
 export const Tag = ({ children }: { children: ReactNode }) => <span className="rounded border border-line px-1.5 text-xs text-muted">{children}</span>;
 
+/** A highlight that slides to the marked sibling. The parent must be positioned, `at` changes with the mark. */
+export function Slider({ at, className }: { at: string; className: string }) {
+	const ref = useRef<HTMLSpanElement>(null);
+	const [box, setBox] = useState<{ x: number; width: number } | null>(null);
+	useLayoutEffect(() => {
+		const parent = ref.current!.parentElement!;
+		const marked = parent.querySelector<HTMLElement>('[aria-pressed=true], [aria-current=page]');
+		if (!marked) return setBox(null);
+		const place = () => setBox({ x: marked.offsetLeft, width: marked.offsetWidth });
+		place();
+		const resized = new ResizeObserver(place);
+		resized.observe(parent);
+		resized.observe(marked);
+		return () => resized.disconnect();
+	}, [at]);
+	return <span ref={ref} aria-hidden hidden={!box} className={`slider ${className}`} style={box ? { width: box.width, transform: `translateX(${box.x}px)` } : undefined} />;
+}
+
 export function Tabs<T extends string>({ value, options, onChange, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string }) {
 	return (
-		<div role="group" aria-label={label} className="inline-flex rounded-md border border-line bg-bg p-0.5">
+		<div role="group" aria-label={label} className="relative inline-flex rounded-lg border border-line bg-bg p-0.5 shadow-[inset_0_1px_3px_rgb(0_0_0/0.5)]">
+			<Slider at={value} className="lit inset-y-0.5 rounded-md" />
 			{options.map(([v, text]) => (
 				<button
 					key={v}
 					type="button"
 					aria-pressed={v === value}
 					onClick={() => onChange(v)}
-					className={`h-6 rounded px-2 text-xs font-medium transition-colors ${v === value ? 'bg-raised text-accent' : 'text-muted hover:text-fg'}`}
+					className={`relative h-6 rounded-md px-2 text-xs font-medium ${v === value ? 'text-white' : 'text-muted hover:text-fg'}`}
 				>
 					{text}
 				</button>

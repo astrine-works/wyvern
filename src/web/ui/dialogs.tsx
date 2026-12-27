@@ -8,6 +8,7 @@ interface Toast {
 	id: number;
 	text: string;
 	kind: 'info' | 'error';
+	leaving?: boolean;
 }
 let toasts: Toast[] = [];
 let nextId = 1;
@@ -18,8 +19,12 @@ interface Open {
 	id: number;
 	render: (close: (value: unknown) => void) => ReactNode;
 	resolve: (value: unknown) => void;
+	leaving?: boolean;
 }
 let open: Open[] = [];
+
+/** How long closed dialogs and toasts stay to fade out, in ms. The transitions in index.css take as long. */
+const LEAVE = 140;
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
@@ -35,8 +40,12 @@ export function toast(text: string, kind: Toast['kind'] = 'info') {
 	setTimeout(() => dismiss(t.id), kind === 'error' ? 9_000 : 3_500);
 }
 function dismiss(id: number) {
-	toasts = toasts.filter((t) => t.id !== id);
+	toasts = toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t));
 	notify();
+	setTimeout(() => {
+		toasts = toasts.filter((t) => t.id !== id);
+		notify();
+	}, LEAVE);
 }
 
 /** Shows a dialog and resolves with the value it closes with, undefined when dismissed. */
@@ -55,17 +64,22 @@ export function Overlays() {
 			{dialogs.map((d) => (
 				<Modal
 					key={d.id}
+					leaving={d.leaving}
 					onClose={(value) => {
-						open = open.filter((o) => o !== d);
+						open = open.map((o) => (o.id === d.id ? { ...o, leaving: true } : o));
 						notify();
 						d.resolve(value);
+						setTimeout(() => {
+							open = open.filter((o) => o.id !== d.id);
+							notify();
+						}, LEAVE);
 					}}
 					render={d.render}
 				/>
 			))}
 			<div aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-90 max-w-[calc(100vw-2rem)] flex-col gap-2">
 				{messages.map((t) => (
-					<div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'} className="lift pointer-events-auto flex gap-3 rounded-lg border border-line bg-raised px-3 py-2">
+					<div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'} className={`${t.leaving ? 'leave' : 'lift'} pointer-events-auto flex gap-3 rounded-lg border border-line bg-raised px-3 py-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_6px_20px_rgb(0_0_0/0.45)]`}>
 						<span className="min-w-0 flex-1 break-words">
 							{t.kind === 'error' && <span className="font-medium text-crit">Failed: </span>}
 							{t.text}
@@ -80,19 +94,24 @@ export function Overlays() {
 	);
 }
 
-function Modal({ render, onClose }: { render: Open['render']; onClose: (value: unknown) => void }) {
+function Modal({ render, leaving, onClose }: { render: Open['render']; leaving?: boolean; onClose: (value: unknown) => void }) {
 	const ref = useRef<HTMLDialogElement>(null);
 	useEffect(() => void ref.current?.showModal(), []);
+	const close = (value: unknown) => {
+		ref.current?.close(); // first, so that whoever waits for the answer can move the focus
+		onClose(value);
+	};
 	return (
 		<dialog
 			ref={ref}
-			className="lift m-auto max-h-[85vh] w-110 max-w-[calc(100vw-2rem)] overflow-auto rounded-xl border border-line bg-surface p-5 text-fg"
+			inert={leaving}
+			className="lift fixed inset-0 z-50 m-auto max-h-[85vh] w-110 max-w-[calc(100vw-2rem)] overflow-auto rounded-xl border border-line bg-surface p-5 text-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_20px_60px_rgb(0_0_0/0.6)]"
 			onCancel={(e) => {
 				e.preventDefault();
-				onClose(undefined);
+				close(undefined);
 			}}
 		>
-			{render(onClose)}
+			{render(close)}
 		</dialog>
 	);
 }
@@ -153,7 +172,7 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 	return (
 		<div className="flex flex-col gap-1">
 			<label className="flex flex-col gap-1">
-				<span className="font-medium">{label}</span>
+				<span className="field-label">{label}</span>
 				{hint ? cloneElement(children, { 'aria-describedby': id }) : children}
 			</label>
 			{hint && (

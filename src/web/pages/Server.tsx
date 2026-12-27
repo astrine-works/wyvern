@@ -14,7 +14,7 @@ import { Processes } from '../tabs/Processes.tsx';
 import { Services } from '../tabs/Services.tsx';
 import { SystemTab } from '../tabs/System.tsx';
 import { confirm } from '../ui/dialogs.tsx';
-import { Boundary, Empty, Spinner, StateLine, Tag } from '../ui/ui.tsx';
+import { Boundary, Empty, Slider, Spinner, StateLine, Tag } from '../ui/ui.tsx';
 import { Connect } from './Connect.tsx';
 import { editServer, removeServer } from './Servers.tsx';
 
@@ -117,13 +117,14 @@ export function ServerPage({ id, tab }: { id: number; tab: string }) {
 				<Connect server={s} />
 			) : (
 				<>
-					<nav aria-label="Server" className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3">
+					<nav aria-label="Server" className="relative flex shrink-0 gap-1 overflow-x-auto border-b border-line px-3">
+						<Slider at={tab} className="bottom-0 h-0.5 rounded-full bg-accent" />
 						{tabs.map(([t, label]) => (
 							<Link
 								key={t}
 								href={t === 'overview' ? `/servers/${id}` : `/servers/${id}/${t}`}
 								aria-current={t === tab ? 'page' : undefined}
-								className={`-mb-px border-b-2 px-2 py-1.5 font-medium transition-colors duration-200 ${t === tab ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}
+								className={`px-2 pt-1.5 pb-2 font-medium transition-colors duration-200 ${t === tab ? 'text-accent' : 'text-muted hover:text-fg'}`}
 							>
 								{label}
 							</Link>
