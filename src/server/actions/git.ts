@@ -1,6 +1,6 @@
 import type { FoundRepo, Repo, RepoChanges, RepoDetail, RepoView } from '../../shared/api.ts';
 import { ApiError, message, toApiError } from '../errors.ts';
-import { parseBranches, parseChanges, parseCommits, parseFound, parseStatus } from '../parse/git.ts';
+import { parseBranches, parseChanges, parseCommits, parseFound, parseStatus, scrub } from '../parse/git.ts';
 import type { Host, RunOptions } from '../ssh/host.ts';
 import { type Cmd, sh } from '../ssh/sh.ts';
 
@@ -16,7 +16,7 @@ interface Access {
 }
 
 async function access(h: Host, path: string): Promise<Access> {
-	const look = sh`command -v git >/dev/null || exit 9; id -un; stat -c %U -- ${path}`;
+	const look = sh`command -v git >/dev/null || exit 9; id -un; stat -L -c %U -- ${path}`;
 	let r = await h.run(look);
 	if (r.code === 9) throw new ApiError('unsupported', `Git is not installed on ${h.target.name}.`);
 	const me = r.out.split('\n')[0]!;
@@ -26,18 +26,34 @@ async function access(h: Host, path: string): Promise<Access> {
 	if (owner === 'UNKNOWN') throw new ApiError('unsupported', `${path} belongs to an account that no longer exists.`);
 	return { owner, sudo: owner !== me };
 }
-/** Wraps a command that will run as root so that it runs as the owner. */
-const as = (a: Access, cmd: Cmd) => (a.sudo && a.owner !== 'root' ? sh`su -s /bin/sh -c ${cmd.toString()} ${a.owner}` : cmd);
+/**
+ * Wraps a command that will run as root so that it runs as the owner, in the same folder. With -c,
+ * the su of util-linux starts a session of its own, which a cancelled run could not end.
+ */
+const as = (a: Access, cmd: Cmd) =>
+	a.sudo && a.owner !== 'root' ? sh`{ f=-c; su --help 2>&1 | grep -q -e --session-command && f=--session-command; su -s /bin/sh "$f" ${cmd.toString()} ${a.owner}; }` : cmd;
+/**
+ * Enters the repo once and makes sure that it is still the owner's. Someone who controls a folder
+ * above it could otherwise swap it for another one between the look and the command.
+ */
+const enter = (a: Access, path: string, cmd: Cmd) => sh`cd -- ${path} || exit
+[ "$(stat -c %U .)" = ${a.owner} ] || { echo ${`${path} changed its owner just now. Nothing was done.`} >&2; exit 1; }
+${cmd}`;
 
 /** Nothing can answer a prompt here, so git and ssh must fail instead of waiting for one. */
-const inRepo = (path: string, cmd: Cmd) => sh`cd -- ${path} || exit
-GIT_TERMINAL_PROMPT=0; GIT_SSH_COMMAND="$(git config core.sshCommand || echo ssh) -o BatchMode=yes"; export GIT_TERMINAL_PROMPT GIT_SSH_COMMAND
+const quiet = (cmd: Cmd) => sh`GIT_TERMINAL_PROMPT=0; GIT_SSH_COMMAND="$(git config core.sshCommand || echo ssh) -o BatchMode=yes"; export GIT_TERMINAL_PROMPT GIT_SSH_COMMAND
 ${cmd}`;
 
 type Git = (cmd: Cmd, opts?: RunOptions) => Promise<string>;
 async function open(h: Host, path: string): Promise<{ owner: string; git: Git }> {
 	const a = await access(h, path);
-	return { owner: a.owner, git: (cmd, opts) => h.ok(as(a, inRepo(path, cmd)), { sudo: a.sudo, timeout: 60_000, ...opts }) };
+	return {
+		owner: a.owner,
+		git: (cmd, opts) =>
+			h.ok(enter(a, path, as(a, quiet(cmd))), { sudo: a.sudo, timeout: 60_000, ...opts }).catch((e: unknown) => {
+				throw e instanceof ApiError ? new ApiError(e.code, scrub(e.message)) : e;
+			}),
+	};
 }
 
 // ---- looking ----
@@ -139,35 +155,45 @@ export async function switchBranch(h: Host, path: string, branch: string, create
 export async function commitRepo(h: Host, path: string, c: { message: string; files: string[] | null; author: { name: string; email: string } | null }) {
 	const { git } = await open(h, path);
 	const who = c.author ? sh`-c ${`user.name=${c.author.name}`} -c ${`user.email=${c.author.email}`}` : sh``;
+	if (!c.files) return void (await git(sh`git add -A && git ${who} commit --quiet -F -`, { stdin: c.message }));
+	// the list goes in after the message, since thousands of names do not fit on a command line.
 	// unstaged first: the old name of a staged rename is unknown to `git add`
-	const cmd = c.files
-		? sh`if git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then echo 'A merge is in progress. Commit all files to finish it.' >&2; exit 1; fi
-git --literal-pathspecs reset --quiet -- ${c.files} && git --literal-pathspecs add -A -- ${c.files} && git --literal-pathspecs ${who} commit --quiet -F - -- ${c.files}`
-		: sh`git add -A && git ${who} commit --quiet -F -`;
-	await git(cmd, { stdin: c.message });
+	const list = sh`--pathspec-from-file="$t/files" --pathspec-file-nul`;
+	await git(
+		sh`if git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then echo 'A merge is in progress. Commit all files to finish it.' >&2; exit 1; fi
+t=$(mktemp -d) || exit; trap 'rm -rf "$t"' EXIT
+dd bs=1 count=${Buffer.byteLength(c.message)} of="$t/message" 2>/dev/null; cat > "$t/files"
+git --literal-pathspecs reset --quiet ${list} && git --literal-pathspecs add -A ${list} && git --literal-pathspecs ${who} commit --quiet -F "$t/message" ${list}`,
+		{ stdin: `${c.message}${c.files.join('\0')}\0` },
+	);
 }
 
 /** Pulls as the owner, then runs the deploy script as the owner or as root. */
 export async function deployCmd(h: Host, repo: Repo): Promise<{ cmd: Cmd; sudo: boolean }> {
 	const { owner, sudo } = await access(h, repo.path);
 	const a = { owner, sudo: sudo || repo.deploySudo };
-	const pull = as(a, inRepo(repo.path, sh`git pull --ff-only`));
-	if (!repo.deploy.trim()) return { cmd: pull, sudo: a.sudo };
-	const script = sh`cd -- ${repo.path} && sh -c ${repo.deploy}`;
-	return { cmd: sh`{ ${pull}
+	// git names the remote when it fails, with the password if there is one in it
+	const pull = as(a, quiet(sh`o=$(git pull --ff-only 2>&1); c=$?; printf '%s\n' "$o" | sed 's#://[^ ]*@#://#g'; [ $c -eq 0 ]`));
+	const script = sh`sh -c ${repo.deploy}`;
+	const cmd = repo.deploy.trim() ? sh`{ ${pull}
 } && { ${repo.deploySudo ? script : as(a, script)}
-}`, sudo: a.sudo };
+}` : pull;
+	return { cmd: enter(a, repo.path, cmd), sudo: a.sudo };
 }
 
-/** Makes sure the login account can write to `path`, creating it as root where it has to. */
-export async function prepareClone(h: Host, path: string) {
+/** Makes sure the login account can write to `path`, creating it as root where it has to. Returns it without links. */
+export async function prepareClone(h: Host, path: string): Promise<string> {
+	await makeRoom(h, path);
+	return (await h.ok(sh`cd -- ${path} && pwd -P`)).replace(/\n$/, '');
+}
+async function makeRoom(h: Host, path: string) {
 	if ((await h.run(sh`command -v git`)).code !== 0) throw new ApiError('unsupported', `Git is not installed on ${h.target.name}.`);
 	const own = await h.run(sh`mkdir -p -- ${path} && [ -w ${path} ] && [ -z "$(ls -A -- ${path})" ]`);
 	if (own.code === 0) return;
 	if ((await h.run(sh`[ -e ${path} ]`)).code === 0) throw new ApiError('conflict', `${path} already exists on ${h.target.name}.`);
 	const me = (await h.ok(sh`id -un`)).trim();
 	// the last mkdir has no -p: only a folder made here changes hands
-	await h.ok(sh`mkdir -p -- "$(dirname -- ${path})" && mkdir -- ${path} && chown -- ${me} ${path}`, { sudo: true });
+	await h.ok(sh`mkdir -p -- "$(dirname -- ${path})" && mkdir -- ${path} && chown -h -- ${me} ${path}`, { sudo: true });
 }
 export const cloneCmd = (url: string, path: string, sshCommand: string | null) =>
 	sh`GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND=${`${sshCommand ?? 'ssh'} -o BatchMode=yes`} git clone ${sshCommand ? ['-c', `core.sshCommand=${sshCommand}`] : []} -- ${url} ${path}`;

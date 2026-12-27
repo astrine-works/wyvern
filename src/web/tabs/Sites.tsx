@@ -1,0 +1,276 @@
+import { ExternalLink, FolderOpen, Lock, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
+import type { Run, ServerView, Site, SiteFile, WebServer } from '../../shared/api.ts';
+import { api, attempt, type Loaded, useLoad } from '../lib/api.ts';
+import { Link, navigate, useLocation } from '../lib/router.tsx';
+import { confirm, DialogForm, Field, showDialog, toast } from '../ui/dialogs.tsx';
+import { RunView } from '../ui/RunView.tsx';
+import { Empty, Loader, Section, Tabs, Tag } from '../ui/ui.tsx';
+
+/** Where a browser finds a name from a config. Null for patterns and names that only make sense on the server. */
+function linkTo(name: string, tls: boolean): string | null {
+	const url = /^https?:\/\//.test(name) ? name : `${tls ? 'https' : 'http'}://${name}`;
+	return /[*~^$()\\{}]/.test(name) || name.startsWith(':') || name.startsWith('.') || !URL.canParse(url) ? null : url;
+}
+
+const outcome = (done: string, w: WebServer, loaded: boolean) => (loaded ? done : `${done}. ${w.title} is not running, so it counts from its next start.`);
+
+export function Sites({ server: s }: { server: ServerView }) {
+	const base = `/servers/${s.id}/sites`;
+	const load = useLoad<WebServer[]>(base);
+	const { searchParams: q } = useLocation();
+	const open = load.data?.flatMap((w) => w.sites.filter((x) => w.id === q.get('server') && x.file === q.get('file')).map((site) => ({ w, site })))[0];
+	return (
+		<div className={`grid h-full ${open ? 'xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''}`}>
+			<div className="flex min-w-0 flex-col gap-3 overflow-auto p-3">
+				<Loader load={load} serverId={s.id}>
+					{(all) =>
+						all.length ? (
+							all.map((w) => <Web key={w.id} server={s} web={w} load={load} selected={open?.site.file} />)
+						) : (
+							<div className="panel">
+								<Empty>No nginx, OpenResty, Caddy or Apache was found. Web servers inside containers are not looked at.</Empty>
+							</div>
+						)
+					}
+				</Loader>
+			</div>
+			{open && <Edit key={open.site.file} server={s} web={open.w} site={open.site} reload={load.reload} close={() => navigate(base)} />}
+		</div>
+	);
+}
+
+function Web({ server: s, web: w, load, selected }: { server: ServerView; web: WebServer; load: Loaded<WebServer[]>; selected?: string }) {
+	const base = `/servers/${s.id}/sites`;
+	const [busy, setBusy] = useState(false);
+	const [run, setRun] = useState<string | null>(null);
+	const can = s.caps?.sudo !== 'none';
+	const act = async (path: string, body: object, done: string) => {
+		setBusy(true);
+		const r = await attempt(() => api.post<{ loaded: boolean }>(`${base}${path}`, { server: w.id, ...body }));
+		if (r) toast(outcome(done, w, r.loaded));
+		setBusy(false);
+		void load.reload();
+		return r !== undefined;
+	};
+	const test = async () => {
+		const r = await attempt(() => api.post<{ message: string }>(`${base}/test`, { server: w.id }));
+		if (r) toast(r.message);
+	};
+	const create = async () => {
+		if (!w.canCreate) {
+			const sure = await confirm({ title: `Give ${w.title} a folder for sites?`, body: `${w.config} holds everything so far. Wyvern adds one line to it, so that each site can have a file of its own. Existing sites stay as they are.`, action: 'Add it' });
+			if (!sure || !(await act('/setup', {}, 'Ready for new sites'))) return;
+		}
+		await showDialog((close) => <Create web={w} base={base} close={close} />);
+		void load.reload();
+	};
+	const remove = async (site: Site) => {
+		if (await confirm({ title: `Remove ${site.names[0] ?? site.name}?`, body: `Deletes ${site.file}. The files it serves stay. To keep the config, turn the site off instead.`, action: 'Remove', danger: true })) await act('/remove', { file: site.file }, 'Removed');
+	};
+	const certificate = async (site: Site) => {
+		const r = await showDialog<Run>((close) => (
+			<DialogForm title={`Certificate for ${site.names[0]}`} submit="Get it" onCancel={() => close()} onSubmit={async (d) => close(await api.post<Run>(`${base}/certificate`, { server: w.id, file: site.file, email: d.get('email') }))}>
+				<p className="text-muted">Certbot asks Let's Encrypt for a certificate for {site.names.join(', ')} and changes the config to use it. The names must already lead to this server, and port 80 must be open.</p>
+				<Field label="Your email" hint="Goes to Let's Encrypt. Using it accepts their terms.">
+					<input name="email" type="email" className="input" required autoFocus autoComplete="email" />
+				</Field>
+			</DialogForm>
+		));
+		if (r) setRun(r.id);
+	};
+	const watch = (host: string) => attempt(() => api.put(`/servers/${s.id}/certs`, { targets: [...s.certs.map((c) => c.target), host] }), `Watching the certificate of ${host}`);
+	return (
+		<Section
+			title={
+				<>
+					{w.title} <span className="ml-1 font-normal text-muted">{w.version}</span>
+					{!w.running && <span className="ml-2 font-normal text-warn">not running</span>}
+				</>
+			}
+			actions={
+				<>
+					{s.caps?.init === 'systemd' && (
+						<Link href={`/servers/${s.id}/services?unit=${w.unit}.service`} className="btn btn-ghost">
+							Service
+						</Link>
+					)}
+					{can && (
+						<>
+							<button type="button" className="btn btn-ghost" onClick={test}>
+								Test config
+							</button>
+							<button type="button" className="btn" onClick={create}>
+								<Plus size={13} /> New site
+							</button>
+						</>
+					)}
+				</>
+			}
+		>
+			{run && (
+				<div className="border-b border-line">
+					<RunView id={run} compact finished={load.reload} />
+				</div>
+			)}
+			{w.sites.length ? (
+				<ul className="py-1">
+					{w.sites.map((site) => {
+						const label = site.names[0] ?? site.name;
+						const host = site.names.find((n) => linkTo(n, true) && /\./.test(n));
+						return (
+							<li key={site.file} className={`flex items-center gap-3 px-3 py-1.5 hover:bg-raised ${site.enabled ? '' : 'text-muted'}`}>
+								<input
+									type="checkbox"
+									checked={site.enabled}
+									disabled={busy || !can || !site.canToggle}
+									aria-label={`${label}: on`}
+									title={site.canToggle ? undefined : site.main ? 'Part of the main config' : 'This file cannot be turned off by its name'}
+									onChange={() => act('/toggle', { file: site.file, enabled: !site.enabled }, `${label} is ${site.enabled ? 'off' : 'on'}`)}
+								/>
+								<span className="min-w-0 flex-1">
+									<span className="flex items-center gap-2">
+										<Link href={`${base}?server=${w.id}&file=${encodeURIComponent(site.file)}`} className={`truncate font-medium hover:text-accent ${site.file === selected ? 'text-accent' : ''}`}>
+											{label}
+										</Link>
+										{site.names.length > 1 && <span className="text-xs text-muted">and {site.names.length - 1} more</span>}
+										{site.tls && <Lock size={12} className="shrink-0 text-ok" aria-label="HTTPS" />}
+										{site.main && <Tag>main config</Tag>}
+									</span>
+									<span className="block truncate text-xs text-muted">{[...site.upstreams, ...site.roots].join(', ') || site.file}</span>
+								</span>
+								<span className="flex shrink-0">
+									{site.enabled && site.names[0] && linkTo(site.names[0], site.tls) && (
+										<a href={linkTo(site.names[0], site.tls)!} target="_blank" rel="noreferrer" className="btn btn-ghost btn-icon" aria-label={`Open ${label}`} title="Open">
+											<ExternalLink size={13} />
+										</a>
+									)}
+									{site.roots[0]?.startsWith('/') && (
+										<Link href={`/servers/${s.id}/files?path=${encodeURIComponent(site.roots[0])}`} className="btn btn-ghost btn-icon" aria-label={`Files of ${label}`} title="Files">
+											<FolderOpen size={13} />
+										</Link>
+									)}
+									{site.tls && host && !s.certs.some((c) => c.target === host.replace(/^https:\/\//, '')) && (
+										<button type="button" className="btn btn-ghost btn-icon" aria-label={`Watch the certificate of ${label}`} title="Warn before the certificate runs out" onClick={() => watch(host.replace(/^https:\/\//, ''))}>
+											<ShieldCheck size={13} />
+										</button>
+									)}
+									{!site.tls && site.enabled && w.certbot && can && host && (
+										<button type="button" className="btn btn-ghost" onClick={() => certificate(site)}>
+											Get HTTPS
+										</button>
+									)}
+									{can && !site.main && (
+										<button type="button" className="btn btn-ghost btn-icon" aria-label={`Remove ${label}`} title="Remove" onClick={() => remove(site)}>
+											<Trash2 size={13} />
+										</button>
+									)}
+								</span>
+							</li>
+						);
+					})}
+				</ul>
+			) : (
+				<p className="px-3 py-3 text-muted">No sites yet</p>
+			)}
+		</Section>
+	);
+}
+
+function Create({ web: w, base, close }: { web: WebServer; base: string; close: () => void }) {
+	const [type, setType] = useState<'proxy' | 'folder'>('proxy');
+	const [names, setNames] = useState('');
+	const first = names.trim().split(/[\s,]+/)[0] ?? '';
+	return (
+		<DialogForm
+			title={`New site in ${w.title}`}
+			submit="Create"
+			onCancel={close}
+			onSubmit={async (d) => {
+				const r = await api.post<{ loaded: boolean }>(base, { server: w.id, names, type, target: d.get('target') || (type === 'folder' && first ? `/var/www/${first}` : '') });
+				toast(outcome(`${first} is on`, w, r.loaded));
+				close();
+			}}
+		>
+			<Field label="Domains" hint={w.id === 'caddy' ? 'Caddy gets certificates for these by itself once they lead to this server.' : 'Separated by spaces. They must lead to this server.'}>
+				<input className="input" value={names} onChange={(e) => setNames(e.target.value)} placeholder="example.com www.example.com" required autoFocus autoCapitalize="off" autoComplete="off" spellCheck={false} />
+			</Field>
+			<div>
+				<Tabs label="What it serves" value={type} onChange={setType} options={[['proxy', 'An app'], ['folder', 'A folder']]} />
+			</div>
+			{type === 'proxy' ? (
+				<Field key="proxy" label="Where the app listens" hint="A port on this server, or an address.">
+					<input name="target" className="input" placeholder="3000" required autoComplete="off" spellCheck={false} />
+				</Field>
+			) : (
+				<Field key="folder" label="Folder" hint="Created if it does not exist.">
+					<input name="target" className="input" placeholder={first ? `/var/www/${first}` : '/var/www/example.com'} autoComplete="off" spellCheck={false} />
+				</Field>
+			)}
+		</DialogForm>
+	);
+}
+
+function Edit({ server: s, web: w, site, reload, close }: { server: ServerView; web: WebServer; site: Site; reload: () => void; close: () => void }) {
+	const base = `/servers/${s.id}/sites/file`;
+	const load = useLoad<SiteFile>(`${base}?server=${w.id}&file=${encodeURIComponent(site.file)}`);
+	const [text, setText] = useState<string | null>(null);
+	const [problem, setProblem] = useState('');
+	const [busy, setBusy] = useState(false);
+	const dirty = text !== null && text !== load.data?.content;
+	const save = async (hash: string) => {
+		setBusy(true);
+		setProblem('');
+		try {
+			const r = await api.put<{ loaded: boolean }>(base, { server: w.id, file: site.file, content: text, hash });
+			toast(outcome('Tested and saved', w, r.loaded));
+			await load.reload();
+			setText(null);
+			reload();
+		} catch (e) {
+			setProblem((e as Error).message);
+		}
+		setBusy(false);
+	};
+	const leave = async () => {
+		if (!dirty || (await confirm({ title: 'Discard your changes?', action: 'Discard', danger: true }))) close();
+	};
+	return (
+		<div className="flex min-h-0 min-w-0 flex-col p-3 xl:pl-0">
+			<Section
+				className="enter min-h-0 flex-1"
+				title={<span className="break-all">{site.file}</span>}
+				actions={
+					<button type="button" className="btn btn-ghost btn-icon" aria-label="Close the config" onClick={leave}>
+						<X size={14} />
+					</button>
+				}
+			>
+				<Loader load={load} serverId={s.id}>
+					{(f) => (
+						<form
+							className="flex min-h-90 flex-1 flex-col gap-3 p-3"
+							onSubmit={(e) => {
+								e.preventDefault();
+								void save(f.hash);
+							}}
+						>
+							<textarea aria-label="Config" className="input min-h-0 flex-1 resize-none font-mono text-xs" spellCheck={false} wrap="off" value={text ?? f.content} readOnly={s.caps?.sudo === 'none'} onChange={(e) => setText(e.target.value)} />
+							{problem && (
+								<pre role="alert" className="enter max-h-50 overflow-auto rounded-lg border border-line bg-bg p-2.5 text-xs break-words whitespace-pre-wrap text-crit">
+									{problem}
+								</pre>
+							)}
+							<div className="flex items-center gap-3">
+								<button type="submit" className="btn btn-primary" disabled={busy || !dirty}>
+									Test and save
+								</button>
+								<span className="text-xs text-muted">If {w.title} does not accept it, nothing changes.</span>
+							</div>
+						</form>
+					)}
+				</Loader>
+			</Section>
+		</div>
+	);
+}

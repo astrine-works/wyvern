@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import type { FoundRepo, GitHubIssue, GitHubPull, GitHubPullDetail, GitHubRepo, GitHubRun, GitHubStatus, RepoChanges, RepoDetail, RepoView, Run } from '../../src/shared/api.ts';
 import { FakeGitHub, TOKEN } from '../github.ts';
 import { quote } from '../../src/server/ssh/sh.ts';
-import { ApiFailure, Target, TestPanel, until } from '../harness.ts';
+import { ApiFailure, sleep, Target, TestPanel, until } from '../harness.ts';
 
 const panel = new TestPanel();
 let hub: FakeGitHub;
@@ -22,7 +22,7 @@ const ended = (run: Run) => until(`"${run.title}" to end`, async () => {
 
 before(async () => {
 	hub = await new FakeGitHub().start();
-	panel.github = hub.urls;
+	panel.github = hub.app;
 	await panel.start();
 	await panel.setup();
 	debian = new Target('debian');
@@ -168,22 +168,58 @@ test('clone, also into a folder only root can create', async () => {
 	assert.ok(!(await panel.get<RepoView[]>(`/servers/${nopw}/repos`)).some((r) => r.path === '/opt/deep/nope'));
 });
 
+test('a password in a remote stays out of errors and the audit log', async () => {
+	debian.exec('echo "/:me:other" > /tmp/auth.conf; busybox httpd -p 127.0.0.1:8097 -h /srv/www -c /tmp/auth.conf');
+	debian.as('nopw', 'cd ~/code/app && git remote set-url origin http://t0ken@127.0.0.1:8097/app.git');
+	const quiet = (e: unknown) => e instanceof ApiFailure && /127\.0\.0\.1/.test(e.message) && !e.message.includes('t0ken');
+	await assert.rejects(act(nopw, 'fetch', app), quiet);
+	await panel.put(`/servers/${nopw}/repo/deploy`, { path: app, deploy: '', sudo: false });
+	const t = await ended(await panel.post<Run>(`/servers/${nopw}/repo/deploy`, { path: app }));
+	assert.deepEqual([t.status, t.output.includes('t0ken'), t.output.includes('127.0.0.1')], ['failed', false, true]);
+	assert.ok(!JSON.stringify(await panel.get('/audit')).includes('t0ken'));
+	debian.as('nopw', 'cd ~/code/app && git remote set-url origin /srv/hub/app.git');
+});
+
+test('cancelling a deploy also stops it in a repo of another account', async () => {
+	debian.exec(`su -s /bin/sh plain -c 'git init -q --bare -b other /srv/plain/.hub && cd /srv/plain && git remote add origin /srv/plain/.hub && git push -q -u origin other'`);
+	await panel.put(`/servers/${nopw}/repo/deploy`, { path: '/srv/plain', deploy: 'echo started; sleep 4; touch /srv/plain/late', sudo: false });
+	const run = await panel.post<Run>(`/servers/${nopw}/repo/deploy`, { path: '/srv/plain' });
+	await until('the script', async () => (await panel.get<Run>(`/runs/${run.id}`)).targets[0]!.output.includes('started'));
+	await panel.post(`/runs/${run.id}/cancel`);
+	assert.equal((await ended(run)).status, 'cancelled');
+	await sleep(5000);
+	assert.equal(debian.exec('ls /srv/plain/late 2>/dev/null || echo no').trim(), 'no');
+});
+
+test('a clone into a link is kept under its real path, and thousands of files can be committed', async () => {
+	debian.exec('install -d -o nopw /home/nopw/room && ln -s /home/nopw/room /srv/link');
+	const t = await ended(await panel.post<Run>(`/servers/${nopw}/repos/clone`, { url: 'http://127.0.0.1:8098/app.git', path: '/srv/link' }));
+	assert.equal(t.status, 'done', t.output);
+	const path = '/home/nopw/room';
+	assert.equal((await detail(nopw, path)).repo.status!.owner, 'nopw');
+	debian.as('nopw', `cd ~/room && mkdir many && cd many && for i in $(seq 2500); do : > "a-file-with-quite-a-long-name-so-that-the-list-gets-long-$i.txt"; done`);
+	const c = await panel.get<RepoChanges>(`/servers/${nopw}/repo/changes${q(path)}`);
+	assert.equal(c.files.length, 2500);
+	await act(nopw, 'commit', path, { message: 'é "many"\n', files: c.files.slice(1).map((f) => f.path), name: 'N', email: 'n@example.com' });
+	const after = await detail(nopw, path);
+	assert.deepEqual([after.repo.status!.changed, after.commits[0]!.subject], [1, 'é "many"']);
+});
+
 test('GitHub: connect with a code', async () => {
 	await assert.rejects(panel.get('/github/repos'), refused('conflict'));
-	await assert.rejects(panel.post('/github/connect', { clientId: 'wrong' }), refused('remote'));
 	const status = () => panel.get<GitHubStatus>('/github');
-	let s = await panel.post<GitHubStatus>('/github/connect', { clientId: 'client-1' });
+	let s = await panel.post<GitHubStatus>('/github/connect');
 	assert.deepEqual([s.flow!.code, s.flow!.url, s.user], ['ABCD-1234', `${hub.url}/login/device`, null]);
 	assert.ok(!JSON.stringify(s).includes('"device"'), 'the device code stays in the panel');
 	hub.answer = 'access_denied';
 	await until('the refusal', async () => (await status()).problem);
 	hub.answer = 'authorization_pending';
-	await panel.post('/github/connect', { clientId: 'client-1' });
+	await panel.post('/github/connect');
 	await until('a poll', () => hub.called('POST', '/login/oauth/access_token').length > 1);
 	hub.answer = 'granted';
 	await until('the login', async () => (await status()).user === 'octo');
 	s = await status();
-	assert.deepEqual([s.flow, s.problem, s.clientId], [null, null, 'client-1']);
+	assert.deepEqual([s.flow, s.problem], [null, null]);
 	assert.ok(!JSON.stringify(s).includes(TOKEN));
 	assert.ok(!panel.running.panel.settings.get('github')!.includes(TOKEN), 'the token is stored sealed');
 });
@@ -224,7 +260,8 @@ test('GitHub: a server gets a key for one repo and never the token', async () =>
 
 	await act(nopw, 'link', path, { github: 'acme/app', write: true });
 	assert.deepEqual(hub.keys.map((k) => k.read_only), [false], 'the read-only key is replaced, not joined by a second one');
-	await act(nopw, 'link', path, { github: 'acme/app', write: true });
+	await act(nopw, 'link', path, { github: 'acme/app', write: false });
+	assert.deepEqual(hub.keys.map((k) => k.read_only), [false], 'a second copy cannot take the right to push from the first');
 	assert.equal(hub.called('POST', '/api/repos/acme/app/keys').length, 2);
 	assert.equal(debian.exec(`stat -c %a /home/nopw/.ssh/wyvern_acme_app`).trim(), '600');
 	assert.equal(debian.exec(`grep -rl ${TOKEN} /home /root /tmp /srv /opt 2>/dev/null || echo none`).trim(), 'none');

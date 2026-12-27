@@ -24,7 +24,9 @@ run it on a machine you trust, and keep it and Node up to date.
 | Someone impersonates a server | you confirm the host key once. If it changes, Wyvern stops and does not retry |
 | A hostile server | its names, logs and files are shown as text, never as HTML. Scripts from outside are blocked, and downloads are always attachments |
 | A hostile user on a server | as root, files are changed through open descriptors, and links in the path are refused |
-| Stolen database | private keys, the authenticator secret and webhook URLs are encrypted with AES-256-GCM |
+| A hostile git repo | git runs only in repos you added, and as their owner, never as root in someone else's |
+| A hacked server reaching for GitHub | the GitHub login stays in the panel. A server gets a key for one repo |
+| Stolen database | private keys, the authenticator secret, the GitHub login and webhook URLs are encrypted with AES-256-GCM |
 | Lockouts | a refused login is not repeated, so tools like fail2ban do not block the panel |
 | Questions afterwards | every action is recorded in a log that Wyvern cannot change |
 
@@ -36,7 +38,10 @@ never written to disk, to the log or to a command line.
 - **A compromised panel machine.** The master key lies beside the database by default, so encryption
   only helps when the database alone leaks. Set `WYVERN_MASTER_KEY` from a secret store to separate
   them. Even then, whoever controls the running process has the keys.
-- **Protection from yourself.** The files, run and terminal pages do what you tell them.
+- **Protection from yourself.** The files, run and terminal pages do what you tell them, and so do
+  deploy scripts.
+- **A small GitHub permission.** OAuth gives access to all of your repos or none. Whoever controls the
+  panel while GitHub is connected can change them.
 - **A tamper-proof audit log.** The log refuses changes through Wyvern. Someone with access to the
   database file can still replace it.
 - **Login attempts from many addresses.** After 100 attempts in 15 minutes, everyone has to wait, you

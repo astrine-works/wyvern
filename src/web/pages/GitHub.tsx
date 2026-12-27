@@ -1,5 +1,5 @@
 import { Ban, CircleAlert, CircleCheck, CircleDot, ExternalLink, GitPullRequest, LoaderCircle, Lock, Plus, RefreshCw } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { GitHubIssue, GitHubPull, GitHubPullDetail, GitHubRepo, GitHubRun, GitHubStatus, MergeMethod, Repo, RepoView, ServerView } from '../../shared/api.ts';
 import { api, attempt, type Loaded, useLoad } from '../lib/api.ts';
 import { ago, plural } from '../lib/format.ts';
@@ -26,11 +26,9 @@ function Connected({ children }: { children: (account: Loaded<GitHubStatus>) => 
 
 function Connect({ status: s, reload }: { status: GitHubStatus; reload: () => Promise<void> }) {
 	const [busy, setBusy] = useState(false);
-	const connect = async (e: FormEvent<HTMLFormElement>) => {
-		e.preventDefault();
-		const clientId = String(new FormData(e.currentTarget).get('clientId')).trim();
+	const connect = async () => {
 		setBusy(true);
-		await attempt(() => api.post('/github/connect', { clientId }));
+		await attempt(() => api.post('/github/connect'));
 		setBusy(false);
 		void reload();
 	};
@@ -61,35 +59,18 @@ function Connect({ status: s, reload }: { status: GitHubStatus; reload: () => Pr
 	}
 	return (
 		<Section title="Connect GitHub" className="mx-auto w-full max-w-140">
-			<form onSubmit={connect} className="flex flex-col gap-3 p-4">
+			<div className="flex flex-col gap-3 p-4">
 				<p className="text-muted">See your repos, merge pull requests, handle issues, rerun failed checks, and clone private repos to your servers.</p>
 				{s.problem && (
 					<p role="alert" className="text-crit">
 						{s.problem}
 					</p>
 				)}
-				{!s.clientId && (
-					<ol className="flex list-decimal flex-col gap-1 pl-5">
-						<li>
-							<a className="link" href="https://github.com/settings/applications/new" target="_blank" rel="noreferrer">
-								Register an OAuth app on GitHub
-							</a>
-							. Any name works. Use <code className="font-mono text-xs">{location.origin}</code> for both URLs.
-						</li>
-						<li>
-							Tick <b>Enable Device Flow</b>.
-						</li>
-						<li>Copy its client ID to here. No secret is needed.</li>
-					</ol>
-				)}
-				<Field label="Client ID" hint="You do this once. The app is yours, so nobody else is involved.">
-					<input name="clientId" className="input font-mono" defaultValue={s.clientId ?? ''} required autoComplete="off" spellCheck={false} />
-				</Field>
-				<button type="submit" className="btn btn-primary self-start" disabled={busy}>
-					Connect
+				<button type="button" className="btn btn-primary self-start" disabled={busy} onClick={connect}>
+					Connect GitHub
 				</button>
 				<p className="text-xs text-muted">GitHub will say that this gives full access to your repos. OAuth has no smaller choice that includes private ones. Wyvern keeps the login encrypted and never sends it to your servers.</p>
-			</form>
+			</div>
 		</Section>
 	);
 }
@@ -181,13 +162,17 @@ function OneRepo({ slug }: { slug: string }) {
 	return (
 		<Loader load={repo}>
 			{(r) => (
-				<div className="flex flex-col gap-3">
-					<header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
-						<h1 className="text-lg font-semibold">{r.slug}</h1>
-						{r.private && <Tag>private</Tag>}
-						{r.archived && <Tag>archived</Tag>}
-						<span className="min-w-0 truncate text-muted">{r.description}</span>
-						<div className="ml-auto flex items-center gap-1">
+				<div className="flex flex-col gap-4">
+					<header className="flex flex-wrap items-start gap-x-6 gap-y-4 px-1 pt-1">
+						<div className="min-w-60 flex-1">
+							<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+								<h1 className="text-lg font-semibold break-all">{r.slug}</h1>
+								{r.private && <Tag>private</Tag>}
+								{r.archived && <Tag>archived</Tag>}
+							</div>
+							{r.description && <p className="mt-1 break-words text-muted">{r.description}</p>}
+						</div>
+						<div className="flex shrink-0 items-center gap-2">
 							<Out href={r.url}>Open on GitHub</Out>
 							<button type="button" className="btn btn-primary" disabled={!r.canAdmin || !servers.some(isUp)} title={r.canAdmin ? undefined : 'Only an admin of the repo can create a key for a server'} onClick={() => cloneDialog(r.slug)}>
 								<Plus size={13} /> Clone to a server

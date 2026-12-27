@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { branchName, cloneUrl, repoSlug } from '../../src/server/input.ts';
-import { cleanRemote, parseBranches, parseChanges, parseStatus, slugOf } from '../../src/server/parse/git.ts';
+import { cleanRemote, parseBranches, parseChanges, parseStatus, scrub, slugOf } from '../../src/server/parse/git.ts';
 
 test('remotes lose their password and name their GitHub repo', () => {
 	assert.equal(cleanRemote('https://user:tok@github.com/a/b.git'), 'https://github.com/a/b.git');
 	assert.equal(cleanRemote('https://ghp_tok@github.com/a/b'), 'https://github.com/a/b');
+	assert.equal(cleanRemote('https://me:p@s/s@host/r.git'), 'https://host/r.git');
+	assert.equal(cleanRemote('ssh://git@host:22/a'), 'ssh://git@host:22/a');
+	assert.equal(scrub("fatal: could not read Password for 'https://tok@host': no, see https://a:b@c/d"), "fatal: could not read Password for 'https://host': no, see https://c/d");
 	assert.equal(cleanRemote('ssh://git:pw@host/a'), 'ssh://git@host/a');
 	assert.equal(cleanRemote('git@github.com:a/b.git'), 'git@github.com:a/b.git');
 	for (const r of ['git@github.com:a/b.c.git', 'https://github.com/a/b.c', 'https://x:y@github.com/a/b.c.git/', 'ssh://git@github.com:22/a/b.c.git']) assert.equal(slugOf(r, 'github.com'), 'a/b.c', r);
@@ -34,8 +37,8 @@ test('changes: renames, conflicts and a list that was cut off', () => {
 test('names and URLs that reach git', () => {
 	for (const b of ['main', 'feat/x-1', 'v1.2', 'é', 'user@home']) assert.equal(branchName(b), b);
 	for (const b of ['-x', '--orphan', 'a b', 'a..b', 'a~1', 'a^', 'a:b', 'x.lock', 'a//b', '/a', 'a/', '@', '@{u}', 'a\nb', '.a', 'a/.b', 'a.']) assert.throws(() => branchName(b), b);
-	for (const u of ['https://github.com/a/b', 'https://u:p@host.test:8443/a.git', 'http://127.0.0.1/a', 'ssh://git@h/x', 'git@github.com:a/b.git', 'git://h/x']) assert.equal(cloneUrl(` ${u} `), u);
-	for (const u of ['ext::sh -c id', 'file:///x', '/x', '-x', 'https://-x/y', 'ssh://-oProxyCommand=id/x', 'git@-x:y', 'git@h:-x', 'https://h/a b', 'https://h/a\nb', 'fd::3']) assert.throws(() => cloneUrl(u), u);
+	for (const u of ['https://github.com/a/b', 'https://host.test:8443/a.git', 'http://127.0.0.1/a', 'ssh://git@h/x', 'git@github.com:a/b.git', 'git://h/x']) assert.equal(cloneUrl(` ${u} `), u);
+	for (const u of ['https://u:p@host.test/a.git', 'https://tok@github.com/a/b', 'http://h/x@y', 'ssh://a@b@c/x', 'ext::sh -c id', 'file:///x', '/x', '-x', 'https://-x/y', 'ssh://-oProxyCommand=id/x', 'git@-x:y', 'git@h:-x', 'https://h/a b', 'https://h/a\nb', 'fd::3']) assert.throws(() => cloneUrl(u), u);
 	assert.equal(repoSlug('a-b', 'c.d_e'), 'a-b/c.d_e');
 	for (const [o, n] of [['..', 'x'], ['a', '..'], ['a', '.'], ['a/b', 'c'], ['a', 'b?c'], ['-a', 'b'], [undefined, 'x']] as const) assert.throws(() => repoSlug(o, n));
 });

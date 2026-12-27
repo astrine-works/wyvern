@@ -1,5 +1,5 @@
 import { isIP } from 'node:net';
-import type { AlertKind, ContainerAction, NewServer, ServiceAction, Signal } from '../shared/api.ts';
+import type { AlertKind, ContainerAction, NewServer, NewSite, ServiceAction, Signal, WebKind } from '../shared/api.ts';
 import { ApiError } from './errors.ts';
 
 /** Reads one JSON object from a request, naming the field in every complaint. */
@@ -94,7 +94,9 @@ export function branchName(v: string): string {
 /** Only transports that talk to a server. Git has others that run commands. */
 export function cloneUrl(v: string): string {
 	const url = v.trim();
-	if (!/^((https?|ssh|git):\/\/([\w.%~+-]+(:[^\s/@]*)?@)?[\w[][^\s]*|[\w.-]+@\w[\w.-]*:[^\s-][^\s]*)$/.test(url)) throw new ApiError('bad-request', 'Enter a URL such as https://github.com/owner/name or git@github.com:owner/name.git');
+	// a password would be on a command line that every account of the server can read
+	if (/^(https?|git):.*@/i.test(url)) throw new ApiError('bad-request', 'Leave the name and password out of the URL. For a private repo, use the GitHub tab or an SSH address.');
+	if (!/^((https?|git):\/\/[\w[][^\s@]*|ssh:\/\/([\w.-]+@)?[\w[][^\s@]*|[\w.-]+@\w[\w.-]*:[^\s-][^\s]*)$/.test(url)) throw new ApiError('bad-request', 'Enter a URL such as https://github.com/owner/name or git@github.com:owner/name.git');
 	return url;
 }
 export function repoSlug(owner: string | undefined, name: string | undefined): string {
@@ -117,6 +119,27 @@ export function httpUrl(v: string): string {
 	throw new ApiError('bad-request', 'Enter a full URL that starts with https://');
 }
 
+/** These end up in a config file, so nothing with a meaning there gets through. */
+export function newSite(i: Input): NewSite {
+	const names = [...new Set(i.text('names', { max: 2000, label: 'Domain' }).toLowerCase().split(/[\s,]+/).filter(Boolean))];
+	if (!names.length || !names.every((n) => hostname.test(n.replace(/^\*\./, '')) && !n.endsWith('.'))) throw new ApiError('bad-request', 'Enter domains such as example.com www.example.com.');
+	const type = i.oneOf('type', ['folder', 'proxy'] as const);
+	const text = i.text('target', { max: 1024, label: type === 'folder' ? 'Folder' : 'Address' }).trim();
+	if (type === 'folder') {
+		const target = absolutePath(text);
+		if (target === '/' || !/^[\w./@+-]+$/.test(target)) throw new ApiError('bad-request', 'Folder must be an absolute path with only letters, digits and . _ - + @');
+		return { names, type, target };
+	}
+	const m = /^(https?):\/\/(\[[0-9a-f:]+\]|[\w.-]+)(?::(\d{1,5}))?\/?$/i.exec(/^\d+$/.test(text) ? `http://127.0.0.1:${text}` : text.includes('://') ? text : `http://${text}`);
+	if (!m || Number(m[3] ?? 80) > 65535) throw new ApiError('bad-request', 'Enter where the app listens, such as 3000 or http://127.0.0.1:3000');
+	return { names, type, target: `${m[1]!.toLowerCase()}://${m[2]}${m[3] ? `:${m[3]}` : ''}` };
+}
+export function email(v: string): string {
+	if (!/^[^\s@"'<>-][^\s@"'<>]*@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(v)) throw new ApiError('bad-request', 'That is not an email address.');
+	return v;
+}
+
+export const webKinds = ['nginx', 'openresty', 'caddy', 'apache'] as const satisfies WebKind[];
 export const serviceActions = ['start', 'stop', 'restart', 'reload', 'enable', 'disable'] as const satisfies ServiceAction[];
 export const containerActions = ['start', 'stop', 'restart', 'pause', 'unpause', 'remove'] as const satisfies ContainerAction[];
 export const signals = ['TERM', 'KILL', 'HUP', 'INT', 'STOP', 'CONT', 'USR1', 'USR2'] as const satisfies Signal[];

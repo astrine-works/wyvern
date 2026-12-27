@@ -20,6 +20,9 @@ npx @astrine-works/wyvern        # starts the panel, prints a one-time setup lin
 - Open terminals with tabs, splits and `tmux`
 - Edit files, also as root, without losing their owner or mode
 - Control systemd services, processes, Docker containers and Compose projects
+- Manage websites in nginx, OpenResty, Caddy and Apache, with a tested config and automatic undo
+- Pull, commit and deploy git repos on your servers
+- Merge pull requests, handle issues and rerun checks on GitHub
 - Follow the journal, log files and container logs
 - Install updates, edit `ufw` rules and cron, reboot
 - Tunnel to private ports and watch certificates
@@ -38,6 +41,8 @@ It is made for one owner. Teams, Windows and BSD servers are not supported.
 
 [Getting started](docs/getting-started.md) ·
 [Adding servers](docs/adding-servers.md) ·
+[Websites](docs/sites.md) ·
+[Repos](docs/repos.md) ·
 [Configuration](docs/configuration.md) ·
 [Security](docs/security.md) ·
 [Troubleshooting](docs/troubleshooting.md)

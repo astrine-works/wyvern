@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import { totp } from '../src/server/crypto.ts';
-import { GITHUB, type GitHubUrls } from '../src/server/config.ts';
+import { GITHUB, type GitHubApp } from '../src/server/config.ts';
 import { type Running, startServer } from '../src/server/server.ts';
 import type { ConnState, PanelEvent, ServerView, StreamStatus } from '../src/shared/api.ts';
 import { installCommand } from '../src/shared/install.ts';
@@ -42,7 +42,7 @@ export class TestPanel {
 	cookie = '';
 	port = 0;
 	secret = '';
-	github: GitHubUrls = GITHUB;
+	github: GitHubApp = GITHUB;
 
 	async start() {
 		this.running = await startServer({ host: '127.0.0.1', port: this.port, dataDir: this.dir, tls: null, trustProxy: false, publicUrl: null, skipCode: false, github: this.github });
@@ -123,11 +123,11 @@ export class Target {
 	readonly name: string;
 	/** Fixed, so it survives a restart of the container. */
 	readonly port = 20_000 + Math.floor(Math.random() * 12_000);
-	constructor(image: 'debian' | 'alpine', name: string = image, args: string[] = []) {
+	constructor(image: 'debian' | 'alpine' | 'web', name: string = image, args: string[] = []) {
 		const tag = `wyvern-test-${image}`;
-		execFileSync('docker', ['build', '-q', '-t', tag, '-f', `test/targets/${image}.Dockerfile`, 'test/targets'], { stdio: ['ignore', 'ignore', 'pipe'] });
+		for (const i of image === 'web' ? ['debian', 'web'] : [image]) execFileSync('docker', ['build', '-q', '-t', `wyvern-test-${i}`, '-f', `test/targets/${i}.Dockerfile`, 'test/targets'], { stdio: ['ignore', 'ignore', 'pipe'] });
 		this.name = name;
-		this.id = execFileSync('docker', ['run', '-d', '--hostname', name, '-p', `127.0.0.1:${this.port}:22`, ...(image === 'debian' ? systemdArgs : limits), ...args, tag], { encoding: 'utf8' }).trim();
+		this.id = execFileSync('docker', ['run', '-d', '--hostname', name, '-p', `127.0.0.1:${this.port}:22`, ...(image === 'alpine' ? limits : systemdArgs), ...args, tag], { encoding: 'utf8' }).trim();
 	}
 	get ip() {
 		return execFileSync('docker', ['inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', this.id], { encoding: 'utf8' }).trim();

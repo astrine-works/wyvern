@@ -2,12 +2,14 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-export interface GitHubUrls {
+export interface GitHubApp {
 	web: string;
 	api: string;
 	ssh: string; // host name
+	/** Of the OAuth app that people approve. It is public: the device flow has no secret. */
+	clientId: string;
 }
-export const GITHUB: GitHubUrls = { web: 'https://github.com', api: 'https://api.github.com', ssh: 'github.com' };
+export const GITHUB: GitHubApp = { web: 'https://github.com', api: 'https://api.github.com', ssh: 'github.com', clientId: 'Ov23liPrwGZMT3lLeDeo' };
 
 export interface Options {
 	host: string;
@@ -20,7 +22,7 @@ export interface Options {
 	/** For testing: setup and login ask for no authenticator code. Only possible on a loopback bind. */
 	skipCode: boolean;
 	/** Tests put a stand-in here. */
-	github: GitHubUrls;
+	github: GitHubApp;
 }
 
 export interface Flags {

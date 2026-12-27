@@ -4,9 +4,9 @@ import type { ChangedFile, FoundRepo, GitBranch, GitCommit, RepoStatus } from '.
 const FIELD = '\x1f';
 
 /** Remotes can carry a password or token, which has no business in a browser or a log. */
-export function cleanRemote(url: string): string {
-	return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/i, (all, scheme: string) => (/^ssh:/i.test(scheme) ? all.replace(/:[^/@:]*@$/, '@') : scheme));
-}
+export const cleanRemote = (url: string) => scrub(url).replace(/^(ssh:\/\/[^:/@\s]+):\S*@/i, '$1@');
+/** For text around URLs. A password can hold any character, so everything up to the last @ goes. */
+export const scrub = (text: string) => text.replace(/\b((?:https?|git|ftps?):\/\/)[^\s'"]*@/gi, '$1');
 
 /** "owner/name" when the remote is a repo on the given host. */
 export function slugOf(remote: string, host: string): string | null {

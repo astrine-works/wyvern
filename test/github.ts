@@ -34,8 +34,8 @@ export class FakeGitHub {
 		this.url = `http://127.0.0.1:${address.port}`;
 		return this;
 	}
-	get urls() {
-		return { web: this.url, api: `${this.url}/api`, ssh: 'localhost' };
+	get app() {
+		return { web: this.url, api: `${this.url}/api`, ssh: 'localhost', clientId: 'client-1' };
 	}
 	stop() {
 		this.#server.closeAllConnections();

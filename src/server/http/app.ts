@@ -13,6 +13,7 @@ import * as git from '../actions/git.ts';
 import { listListeners } from '../actions/network.ts';
 import * as processes from '../actions/processes.ts';
 import * as services from '../actions/services.ts';
+import * as sites from '../actions/sites.ts';
 import * as system from '../actions/system.ts';
 import type { Session } from '../auth.ts';
 import { ApiError, message, toApiError } from '../errors.ts';
@@ -501,6 +502,63 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		return c.json({});
 	});
 
+	// ---- websites ----
+
+	const siteOf = (b: Input) => ({ web: b.oneOf('server', input.webKinds), file: input.absolutePath(b.text('file', { max: 4096 })) });
+	api.get('/servers/:id/sites', async (c) => c.json(await sites.listSites(host(c))));
+	api.get('/servers/:id/sites/file', async (c) => {
+		const { web, file } = siteOf(new Input({ server: c.req.query('server'), file: c.req.query('file') }));
+		return c.json(await sites.readSite(host(c), web, file));
+	});
+	api.put('/servers/:id/sites/file', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const { web, file } = siteOf(b);
+		const content = b.text('content', { min: 0, max: 1024 * 1024, label: 'Config' });
+		return c.json({ loaded: await on(c, h, 'site.save', file, () => sites.saveSite(h, web, file, content, b.text('hash'))) });
+	});
+	api.post('/servers/:id/sites', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const web = b.oneOf('server', input.webKinds);
+		const s = input.newSite(b);
+		return c.json({ loaded: await on(c, h, 'site.add', `${s.names.join(' ')} from ${s.target}`, () => sites.createSite(h, web, s)) });
+	});
+	api.post('/servers/:id/sites/toggle', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const { web, file } = siteOf(b);
+		const enabled = b.bool('enabled');
+		return c.json({ loaded: await on(c, h, enabled ? 'site.enable' : 'site.disable', file, () => sites.toggleSite(h, web, file, enabled)) });
+	});
+	api.post('/servers/:id/sites/remove', async (c) => {
+		const h = host(c);
+		const { web, file } = siteOf(await body(c));
+		return c.json({ loaded: await on(c, h, 'site.remove', file, () => sites.removeSite(h, web, file)) });
+	});
+	api.post('/servers/:id/sites/setup', async (c) => {
+		const h = host(c);
+		const web = (await body(c)).oneOf('server', input.webKinds);
+		return c.json({ loaded: await on(c, h, 'site.setup', web, () => sites.setupSites(h, web)) });
+	});
+	api.post('/servers/:id/sites/test', async (c) => c.json({ message: await sites.testConfig(host(c), (await body(c)).oneOf('server', input.webKinds)) }));
+	api.post('/servers/:id/sites/certificate', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const { web, file } = siteOf(b);
+		const { cmd, names } = await sites.certificateCmd(h, web, file, input.email(b.text('email', { label: 'Email' })));
+		const run = panel.runs.start({
+			title: `Certificate for ${names.join(', ')}`,
+			script: cmd.toString(),
+			sudo: true,
+			hosts: [h],
+			cmd: () => cmd,
+			locale: false,
+			finished: (_, t) => panel.audit.add({ serverId: h.id, serverName: h.target.name, action: 'site.certificate', detail: names.join(' '), ok: t.status === 'done', ip: c.get('ip') }),
+		});
+		return c.json(run);
+	});
+
 	// ---- repos on servers ----
 
 	const { github } = panel;
@@ -602,10 +660,9 @@ export function createApp(panel: Panel, sockets: Sockets) {
 	api.post('/servers/:id/repos/clone', async (c) => {
 		const h = host(c);
 		const b = await body(c);
-		const path = repoPath(b);
 		const slug = b.has('github') ? slugIn(b) : null;
 		const url = slug ? github.sshUrl(slug) : input.cloneUrl(b.text('url', { max: 2048, label: 'URL' }));
-		await git.prepareClone(h, path);
+		const path = await git.prepareClone(h, repoPath(b));
 		if (slug) await allow(c, h, slug, b.bool('write'), null);
 		const shown = cleanRemote(url);
 		const run = panel.runs.start({
@@ -637,9 +694,7 @@ export function createApp(panel: Panel, sockets: Sockets) {
 	api.get('/github', (c) => c.json(github.status()));
 	api.post('/github/connect', async (c) => {
 		fresh(c);
-		const id = (await body(c)).text('clientId', { max: 100, label: 'Client ID' }).trim();
-		if (!/^[\w.-]+$/.test(id)) throw new ApiError('bad-request', 'That is not a client ID.');
-		return c.json(await act(c, null, 'github.connect', '', () => github.connect(id)));
+		return c.json(await act(c, null, 'github.connect', '', () => github.connect()));
 	});
 	api.post('/github/cancel', (c) => {
 		github.cancel();

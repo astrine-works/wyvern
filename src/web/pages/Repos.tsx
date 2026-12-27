@@ -317,6 +317,6 @@ export const WriteAccess = () => (
 		<label className="flex items-center gap-2">
 			<input type="checkbox" name="write" /> Let this server push
 		</label>
-		<p className="mt-1 text-xs text-muted">The server gets its own key, which opens only this repo. Your GitHub login never leaves Wyvern.</p>
+		<p className="mt-1 text-xs text-muted">The server gets its own key, which opens only this repo. All copies of it on the server share that key. Your GitHub login never leaves Wyvern.</p>
 	</div>
 );

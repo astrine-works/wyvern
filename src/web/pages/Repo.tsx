@@ -72,7 +72,7 @@ function Detail({ server: s, path, tab }: { server: ServerView; path: string; ta
 				const st = repo.status;
 				return (
 					<div className="flex h-full flex-col">
-						<header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-3 pb-2">
+						<header className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-3 pb-2">
 							<h1 className="text-lg font-semibold">{repoName(path)}</h1>
 							<span className="text-muted">
 								<Link href={`/servers/${s.id}`} className="hover:text-accent">

@@ -20,7 +20,7 @@ before(async () => {
 	mkdirSync(out, { recursive: true });
 	execFileSync('node', ['scripts/build.mjs'], { stdio: 'ignore' });
 	hub = await new FakeGitHub().start();
-	panel.github = hub.urls;
+	panel.github = hub.app;
 	await panel.start();
 	debian = new Target('debian', 'web-1');
 	await debian.booted();
@@ -219,13 +219,46 @@ test('repos: find, commit, switch branch and deploy', async () => {
 	assert.equal(await page.evaluate(() => 'pwned' in window), false);
 });
 
+test('sites: create one, break its config, fix it and turn it off', async () => {
+	debian.exec('DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nginx >/dev/null 2>&1; systemctl start nginx');
+	const curl = () => debian.exec("bash -c 'exec 3<>/dev/tcp/127.0.0.1/80; printf \"GET / HTTP/1.0\\r\\nHost: shop.test\\r\\n\\r\\n\" >&3; cat <&3'");
+	await page.goto(`${panel.running.url}/servers/1/sites`);
+	await page.getByRole('button', { name: 'New site' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Domains').fill('shop.test www.shop.test');
+	await dialog.getByRole('button', { name: 'A folder' }).click();
+	await dialog.getByLabel('Folder', { exact: true }).fill('/srv/shop');
+	await sleep(300);
+	await shot('site-new');
+	await dialog.getByRole('button', { name: 'Create' }).click();
+	await page.getByRole('link', { name: 'shop.test', exact: true }).waitFor();
+	debian.exec('echo "Welcome to the shop" > /srv/shop/index.html');
+	assert.match(curl(), /Welcome to the shop/);
+	await page.getByRole('link', { name: 'shop.test', exact: true }).click();
+	const config = page.getByLabel('Config', { exact: true });
+	const good = await config.inputValue();
+	await config.fill(good.replace('index index.html;', 'indeks index.html;'));
+	await page.getByRole('button', { name: 'Test and save' }).click();
+	await page.getByText(/unknown directive "indeks"/).waitFor();
+	await sleep(300);
+	await shot('site-edit');
+	await config.fill(`# mine\n${good}`);
+	await page.getByRole('button', { name: 'Test and save' }).click();
+	await until('the save', () => debian.exec('head -1 /etc/nginx/sites-available/shop.test').trim() === '# mine');
+	await page.getByRole('checkbox', { name: 'shop.test: on' }).click();
+	await until('it to be off', () => !/Welcome to the shop/.test(curl()));
+	await page.getByRole('button', { name: 'Close the config' }).click();
+	debian.exec('systemctl disable --now nginx');
+});
+
 test('GitHub: connect with a code, look at a pull request and merge it', async () => {
 	await page.getByRole('link', { name: 'Repos', exact: true }).click();
 	await page.getByRole('link', { name: 'GitHub', exact: true }).click();
-	await page.getByText('Enable Device Flow').waitFor();
+	const connect = page.getByRole('button', { name: 'Connect GitHub' });
+	await connect.waitFor();
+	await sleep(300);
 	await shot('github-connect');
-	await page.getByLabel('Client ID').fill('client-1');
-	await page.getByRole('button', { name: 'Connect', exact: true }).click();
+	await connect.click();
 	assert.equal(await page.getByTestId('code').innerText(), 'ABCD-1234');
 	await shot('github-code');
 	hub.answer = 'granted';

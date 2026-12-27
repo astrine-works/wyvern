@@ -12,6 +12,7 @@ import { Network } from '../tabs/Network.tsx';
 import { Overview } from '../tabs/Overview.tsx';
 import { Processes } from '../tabs/Processes.tsx';
 import { Services } from '../tabs/Services.tsx';
+import { Sites } from '../tabs/Sites.tsx';
 import { SystemTab } from '../tabs/System.tsx';
 import { confirm } from '../ui/dialogs.tsx';
 import { Boundary, Empty, Slider, Spinner, StateLine, Tag } from '../ui/ui.tsx';
@@ -20,7 +21,7 @@ import { editServer, removeServer } from './Servers.tsx';
 
 const TerminalTab = lazy(() => import('../tabs/Terminal.tsx'));
 
-type Tab = 'overview' | 'terminal' | 'files' | 'services' | 'processes' | 'containers' | 'logs' | 'network' | 'system';
+type Tab = 'overview' | 'terminal' | 'files' | 'sites' | 'services' | 'processes' | 'containers' | 'logs' | 'network' | 'system';
 
 /** Only what this server supports. */
 export function tabsFor(s: ServerView): [Tab, string][] {
@@ -29,6 +30,7 @@ export function tabsFor(s: ServerView): [Tab, string][] {
 		['overview', 'Overview', true],
 		['terminal', 'Terminal', true],
 		['files', 'Files', true],
+		['sites', 'Sites', true],
 		['services', 'Services', s.caps.init === 'systemd'],
 		['processes', 'Processes', true],
 		['containers', 'Containers', s.caps.docker !== null],
@@ -65,7 +67,7 @@ export function ServerPage({ id, tab }: { id: number; tab: string }) {
 	const root = s.caps !== null && s.caps.sudo !== 'none';
 	return (
 		<div className="flex h-full flex-col">
-			<header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-3 pb-2">
+			<header className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-3 pb-2">
 				<h1 className="text-lg font-semibold">{s.name}</h1>
 				<StateLine server={s} />
 				<span className="text-muted">
@@ -155,6 +157,8 @@ function Content({ server, tab, up }: { server: ServerView; tab: Tab; up: boolea
 	switch (tab) {
 		case 'files':
 			return <Files server={server} />;
+		case 'sites':
+			return <Sites server={server} />;
 		case 'services':
 			return <Services server={server} />;
 		case 'processes':

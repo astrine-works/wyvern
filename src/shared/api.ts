@@ -312,6 +312,45 @@ export interface SessionInfo {
 	current: boolean;
 }
 
+// ---- websites ----
+
+export type WebKind = 'nginx' | 'openresty' | 'caddy' | 'apache';
+/** One config file with sites in it. */
+export interface Site {
+	file: string;
+	name: string;
+	enabled: boolean;
+	canToggle: boolean;
+	/** It is the main config itself. */
+	main: boolean;
+	readable: boolean; // without root
+	names: string[];
+	roots: string[];
+	upstreams: string[];
+	tls: boolean;
+}
+export interface WebServer {
+	id: WebKind;
+	title: string;
+	version: string;
+	unit: string;
+	running: boolean;
+	config: string;
+	/** There is a folder that new site files can go into. */
+	canCreate: boolean;
+	certbot: boolean;
+	sites: Site[];
+}
+export interface SiteFile {
+	content: string;
+	hash: string;
+}
+export interface NewSite {
+	names: string[];
+	type: 'folder' | 'proxy';
+	target: string;
+}
+
 // ---- repos on servers ----
 
 /** A git repo the user added. */
@@ -381,7 +420,6 @@ export interface FoundRepo {
 
 export interface GitHubStatus {
 	user: string | null;
-	clientId: string | null;
 	/** Waiting for the user to enter `code` at `url`. */
 	flow: { code: string; url: string; expires: number } | null;
 	problem: string | null;
