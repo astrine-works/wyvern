@@ -1,0 +1,11 @@
+hostname=ubuntu-1
+kernel=7.3.6-arch1-2
+arch=x86_64
+cpus=16
+os_name="Ubuntu 24.04.5 LTS"
+os_id=ubuntu
+init=systemd
+pkg=apt-get
+journal=direct
+procps=1
+sudo=root

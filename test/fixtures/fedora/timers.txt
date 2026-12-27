@@ -1,0 +1,9 @@
+Id=dnf-makecache.timer
+Unit=dnf-makecache.service
+NextElapseUSecRealtime=
+LastTriggerUSec=
+
+Id=systemd-tmpfiles-clean.timer
+Unit=systemd-tmpfiles-clean.service
+NextElapseUSecRealtime=
+LastTriggerUSec=

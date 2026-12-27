@@ -1,0 +1,30 @@
+@stat
+cpu  229019 648 29779 8377543 3892 16357 4493 0 0 0
+@mem
+MemTotal:       16288544 kB
+MemFree:          820972 kB
+MemAvailable:    6349320 kB
+Buffers:          389224 kB
+Cached:          4850216 kB
+SwapTotal:       8143868 kB
+SwapFree:        7860816 kB
+@load
+1.59 1.12 0.95 29/2032 120
+@up
+5511.36 83775.44
+@net
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+  eth0:   16986      49    0    0    0     0          0         0     7134      46    0    0    0     0       0          0
+@df
+Filesystem     1024-blocks      Used Available Capacity Mounted on
+overlay          251296508 220792616  17692580      93% /
+tmpfs                65536         0     65536       0% /dev
+shm                  65536         0     65536       0% /dev/shm
+/dev/nvme0n1p5   251296508 220792616  17692580      93% /etc/hosts
+tmpfs              3257712        44   3257668       1% /run
+tmpfs              8144272         0   8144272       0% /tmp
+none                  1024         0      1024       0% /run/credentials/systemd-journald.service
+none                  1024         0      1024       0% /run/credentials/systemd-resolved.service
+@end

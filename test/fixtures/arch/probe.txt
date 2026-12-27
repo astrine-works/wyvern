@@ -1,0 +1,11 @@
+hostname=arch-1
+kernel=7.3.6-arch1-2
+arch=x86_64
+cpus=16
+os_name="Arch Linux"
+os_id=arch
+init=systemd
+pkg=pacman
+journal=direct
+procps=1
+sudo=root

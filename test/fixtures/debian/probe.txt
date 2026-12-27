@@ -1,0 +1,14 @@
+hostname=debian-1
+kernel=7.3.6-arch1-2
+arch=x86_64
+cpus=16
+os_name="Debian GNU/Linux 13 (trixie)"
+os_id=debian
+init=systemd
+pkg=apt-get
+journal=direct
+ufw=1
+tmux=1
+crontab=1
+procps=1
+sudo=root

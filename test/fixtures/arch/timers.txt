@@ -1,0 +1,14 @@
+Id=shadow.timer
+Unit=shadow.service
+NextElapseUSecRealtime=
+LastTriggerUSec=
+
+Id=systemd-tmpfiles-clean.timer
+Unit=systemd-tmpfiles-clean.service
+NextElapseUSecRealtime=
+LastTriggerUSec=
+
+Id=archlinux-keyring-wkd-sync.timer
+Unit=archlinux-keyring-wkd-sync.service
+NextElapseUSecRealtime=
+LastTriggerUSec=

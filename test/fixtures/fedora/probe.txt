@@ -1,0 +1,11 @@
+hostname=fedora-1
+kernel=7.3.6-arch1-2
+arch=x86_64
+cpus=16
+os_id=fedora
+os_name="Fedora Linux 43 (Container Image)"
+init=systemd
+pkg=dnf
+journal=direct
+procps=1
+sudo=root

@@ -1,0 +1,219 @@
+@units
+apt-daily-upgrade.service                    loaded    inactive dead    Daily apt upgrade and clean activities
+apt-daily.service                            loaded    inactive dead    Daily apt download activities
+auditd.service                               not-found inactive dead    auditd.service
+broken.service                               loaded    failed   failed  broken.service
+connman.service                              not-found inactive dead    connman.service
+containerd.service                           loaded    active   running containerd container runtime
+cron.service                                 loaded    active   running Regular background program processing daemon
+dbus.service                                 loaded    active   running D-Bus System Message Bus
+demo.service                                 loaded    active   running demo.service
+display-manager.service                      not-found inactive dead    display-manager.service
+docker.service                               loaded    active   running Docker Application Container Engine
+dpkg-db-backup.service                       loaded    inactive dead    Daily dpkg database backup service
+emergency.service                            loaded    inactive dead    Emergency Shell
+firewalld.service                            not-found inactive dead    firewalld.service
+fstrim.service                               loaded    inactive dead    Discard unused blocks on filesystems from /etc/fstab
+initrd-cleanup.service                       loaded    inactive dead    Cleaning Up and Shutting Down Daemons
+initrd-parse-etc.service                     loaded    inactive dead    Mountpoints Configured in the Real Root
+initrd-switch-root.service                   loaded    inactive dead    Switch Root
+initrd-udevadm-cleanup-db.service            loaded    inactive dead    Cleanup udev Database
+kmod-static-nodes.service                    loaded    inactive dead    Create List of Static Device Nodes
+ldconfig.service                             loaded    active   exited  Rebuild Dynamic Linker Cache
+man-db.service                               loaded    inactive dead    Daily man-db regeneration
+modprobe@configfs.service                    loaded    inactive dead    Load Kernel Module configfs
+modprobe@drm.service                         loaded    inactive dead    Load Kernel Module drm
+modprobe@efi_pstore.service                  loaded    inactive dead    Load Kernel Module efi_pstore
+modprobe@fuse.service                        loaded    inactive dead    Load Kernel Module fuse
+NetworkManager.service                       not-found inactive dead    NetworkManager.service
+plymouth-start.service                       not-found inactive dead    plymouth-start.service
+rescue.service                               loaded    inactive dead    Rescue Shell
+ssh.service                                  loaded    active   running OpenBSD Secure Shell server
+sshd-keygen.service                          loaded    active   exited  Generate sshd host keys on first boot
+sshd@sshd-keygen.service                     loaded    inactive dead    OpenBSD Secure Shell server per-connection daemon
+syslog.service                               not-found inactive dead    syslog.service
+systemd-ask-password-console.service         loaded    inactive dead    Dispatch Password Requests to Console
+systemd-ask-password-wall.service            loaded    inactive dead    Forward Password Requests to Wall
+systemd-battery-check.service                loaded    inactive dead    Check battery level during early boot
+systemd-binfmt.service                       loaded    active   exited  Set Up Additional Binary Formats
+systemd-bsod.service                         loaded    inactive dead    Display Boot-Time Emergency Messages In Full Screen
+systemd-confext.service                      loaded    inactive dead    Merge System Configuration Images into /etc/
+systemd-firstboot.service                    loaded    failed   failed  First Boot Wizard
+systemd-fsck-root.service                    loaded    inactive dead    File System Check on Root Device
+systemd-hibernate-clear.service              loaded    inactive dead    Clear Stale Hibernate Storage Info
+systemd-hibernate-resume.service             loaded    inactive dead    Resume from hibernation
+systemd-hostnamed.service                    loaded    inactive dead    Hostname Service
+systemd-initctl.service                      loaded    inactive dead    initctl Compatibility Daemon
+systemd-journal-catalog-update.service       loaded    active   exited  Rebuild Journal Catalog
+systemd-journal-flush.service                loaded    active   exited  Flush Journal to Persistent Storage
+systemd-journald.service                     loaded    active   running Journal Service
+systemd-logind.service                       loaded    active   running User Login Management
+systemd-machine-id-commit.service            loaded    active   exited  Save Transient machine-id to Disk
+systemd-modules-load.service                 loaded    failed   failed  Load Kernel Modules
+systemd-network-generator.service            loaded    active   exited  Generate Network Units from Kernel Command Line
+systemd-networkd-persistent-storage.service  loaded    active   exited  Enable Persistent Storage in systemd-networkd
+systemd-networkd.service                     loaded    active   running Network Configuration
+systemd-pcrlock-file-system.service          loaded    inactive dead    Lock File Systems to TPM PCR Policy
+systemd-pcrlock-firmware-code.service        loaded    inactive dead    Lock Firmware Code to TPM PCR Policy
+systemd-pcrlock-firmware-config.service      loaded    inactive dead    Lock Firmware Configuration to TPM PCR Policy
+systemd-pcrlock-machine-id.service           loaded    inactive dead    Lock Machine ID to TPM PCR Policy
+systemd-pcrlock-make-policy.service          loaded    inactive dead    Make TPM PCR Policy
+systemd-pcrlock-secureboot-authority.service loaded    inactive dead    Lock UEFI SecureBoot Authority to TPM PCR Policy
+systemd-pcrlock-secureboot-policy.service    loaded    inactive dead    Lock UEFI SecureBoot Policy to TPM PCR Policy
+systemd-pcrmachine.service                   loaded    inactive dead    TPM PCR Machine ID Measurement
+systemd-pcrphase-initrd.service              loaded    inactive dead    TPM PCR Barrier (initrd)
+systemd-pcrphase-sysinit.service             loaded    inactive dead    TPM PCR Barrier (Initialization)
+systemd-pcrphase.service                     loaded    inactive dead    TPM PCR Barrier (User)
+systemd-pstore.service                       loaded    inactive dead    Platform Persistent Storage Archival
+systemd-quotacheck-root.service              loaded    inactive dead    Root File System Quota Check
+systemd-random-seed.service                  loaded    inactive dead    Load/Save OS Random Seed
+systemd-remount-fs.service                   loaded    active   exited  Remount Root and Kernel File Systems
+systemd-soft-reboot.service                  loaded    inactive dead    Reboot System Userspace
+systemd-sysctl.service                       loaded    active   exited  Apply Kernel Variables
+systemd-sysext.service                       loaded    inactive dead    Merge System Extension Images into /usr/ and /opt/
+systemd-sysusers.service                     loaded    active   exited  Create System Users
+systemd-tmpfiles-clean.service               loaded    inactive dead    Cleanup of Temporary Directories
+systemd-tmpfiles-setup-dev-early.service     loaded    active   exited  Create Static Device Nodes in /dev gracefully
+systemd-tmpfiles-setup-dev.service           loaded    active   exited  Create Static Device Nodes in /dev
+systemd-tmpfiles-setup.service               loaded    active   exited  Create System Files and Directories
+systemd-tpm2-setup-early.service             loaded    inactive dead    Early TPM SRK Setup
+systemd-tpm2-setup.service                   loaded    inactive dead    TPM SRK Setup
+systemd-udev-settle.service                  not-found inactive dead    systemd-udev-settle.service
+systemd-udev-trigger.service                 not-found inactive dead    systemd-udev-trigger.service
+systemd-udevd.service                        not-found inactive dead    systemd-udevd.service
+systemd-update-done.service                  loaded    active   exited  Update is Completed
+systemd-user-sessions.service                loaded    active   exited  Permit User Sessions
+systemd-vconsole-setup.service               not-found inactive dead    systemd-vconsole-setup.service
+ufw.service                                  loaded    active   exited  Uncomplicated firewall
+@files
+apt-daily-upgrade.service                    static          -
+apt-daily.service                            static          -
+autovt@.service                              alias           -
+broken.service                               enabled         enabled
+capsule@.service                             static          -
+console-getty.service                        masked          disabled
+container-getty@.service                     static          -
+containerd.service                           enabled         enabled
+cron.service                                 enabled         enabled
+cryptdisks-early.service                     masked          enabled
+cryptdisks.service                           masked          enabled
+dbus-org.freedesktop.hostname1.service       alias           -
+dbus-org.freedesktop.locale1.service         alias           -
+dbus-org.freedesktop.login1.service          alias           -
+dbus-org.freedesktop.network1.service        alias           -
+dbus-org.freedesktop.timedate1.service       alias           -
+dbus.service                                 static          -
+debug-shell.service                          disabled        disabled
+demo.service                                 enabled         enabled
+docker.service                               enabled         enabled
+dpkg-db-backup.service                       static          -
+emergency.service                            static          -
+fstrim.service                               static          -
+getty-static.service                         static          -
+getty@.service                               enabled         enabled
+hwclock.service                              masked          enabled
+initrd-cleanup.service                       static          -
+initrd-parse-etc.service                     static          -
+initrd-switch-root.service                   static          -
+initrd-udevadm-cleanup-db.service            static          -
+kmod-static-nodes.service                    static          -
+kmod.service                                 alias           -
+ldconfig.service                             static          -
+man-db.service                               static          -
+modprobe@.service                            static          -
+pam_namespace.service                        static          -
+procps.service                               alias           -
+quotaon-root.service                         static          -
+quotaon@.service                             static          -
+rc-local.service                             static          -
+rescue.service                               static          -
+serial-getty@.service                        disabled        enabled
+ssh.service                                  enabled         enabled
+sshd-keygen.service                          enabled         enabled
+sshd-unix-local@.service                     alias           -
+sshd.service                                 alias           -
+sshd@.service                                indirect        enabled
+sudo.service                                 masked          enabled
+system-update-cleanup.service                static          -
+systemd-ask-password-console.service         static          -
+systemd-ask-password-wall.service            static          -
+systemd-backlight@.service                   static          -
+systemd-battery-check.service                static          -
+systemd-binfmt.service                       static          -
+systemd-boot-check-no-failures.service       disabled        disabled
+systemd-bsod.service                         static          -
+systemd-confext.service                      enabled         enabled
+systemd-creds@.service                       static          -
+systemd-exit.service                         static          -
+systemd-firstboot.service                    static          -
+systemd-fsck-root.service                    static          -
+systemd-fsck@.service                        static          -
+systemd-growfs-root.service                  static          -
+systemd-growfs@.service                      static          -
+systemd-halt.service                         static          -
+systemd-hibernate-clear.service              static          -
+systemd-hibernate-resume.service             static          -
+systemd-hibernate.service                    static          -
+systemd-hostnamed.service                    static          -
+systemd-hybrid-sleep.service                 static          -
+systemd-initctl.service                      static          -
+systemd-journal-catalog-update.service       static          -
+systemd-journal-flush.service                static          -
+systemd-journald-sync@.service               static          -
+systemd-journald.service                     static          -
+systemd-journald@.service                    static          -
+systemd-kexec.service                        static          -
+systemd-localed.service                      static          -
+systemd-logind.service                       static          -
+systemd-machine-id-commit.service            static          -
+systemd-modules-load.service                 static          -
+systemd-network-generator.service            enabled         enabled
+systemd-networkd-persistent-storage.service  static          -
+systemd-networkd-wait-online.service         masked          enabled
+systemd-networkd-wait-online@.service        disabled        enabled
+systemd-networkd.service                     enabled         enabled
+systemd-pcrextend@.service                   static          -
+systemd-pcrfs-root.service                   static          -
+systemd-pcrfs@.service                       static          -
+systemd-pcrlock-file-system.service          enabled         enabled
+systemd-pcrlock-firmware-code.service        enabled         enabled
+systemd-pcrlock-firmware-config.service      enabled         enabled
+systemd-pcrlock-machine-id.service           enabled         enabled
+systemd-pcrlock-make-policy.service          enabled         enabled
+systemd-pcrlock-secureboot-authority.service enabled         enabled
+systemd-pcrlock-secureboot-policy.service    enabled         enabled
+systemd-pcrlock@.service                     static          -
+systemd-pcrmachine.service                   static          -
+systemd-pcrphase-initrd.service              static          -
+systemd-pcrphase-sysinit.service             static          -
+systemd-pcrphase.service                     static          -
+systemd-poweroff.service                     static          -
+systemd-pstore.service                       enabled         enabled
+systemd-quotacheck-root.service              static          -
+systemd-quotacheck@.service                  static          -
+systemd-random-seed.service                  static          -
+systemd-reboot.service                       static          -
+systemd-remount-fs.service                   enabled-runtime enabled
+systemd-rfkill.service                       static          -
+systemd-soft-reboot.service                  static          -
+systemd-storagetm.service                    static          -
+systemd-suspend-then-hibernate.service       static          -
+systemd-suspend.service                      static          -
+systemd-sysctl.service                       static          -
+systemd-sysext.service                       enabled         enabled
+systemd-sysext@.service                      static          -
+systemd-sysusers.service                     static          -
+systemd-timedated.service                    static          -
+systemd-tmpfiles-clean.service               static          -
+systemd-tmpfiles-setup-dev-early.service     static          -
+systemd-tmpfiles-setup-dev.service           static          -
+systemd-tmpfiles-setup.service               static          -
+systemd-tpm2-setup-early.service             static          -
+systemd-tpm2-setup.service                   static          -
+systemd-update-done.service                  static          -
+systemd-user-sessions.service                static          -
+systemd-volatile-root.service                static          -
+ufw.service                                  enabled         enabled
+user-runtime-dir@.service                    static          -
+user@.service                                static          -
+x11-common.service                           masked          enabled

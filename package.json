@@ -1,0 +1,70 @@
+{
+	"name": "@astrine-works/wyvern",
+	"version": "1.0.0",
+	"description": "A self-hosted web panel for running your Linux servers over SSH.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://docs.astrine.works/wyvern/",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/astrine-works/wyvern.git"
+	},
+	"bugs": "https://github.com/astrine-works/wyvern/issues",
+	"keywords": ["ssh", "server", "panel", "dashboard", "linux", "self-hosted", "monitoring", "terminal"],
+	"bin": {
+		"wyvern": "dist/server/cli.js"
+	},
+	"files": ["dist"],
+	"engines": {
+		"node": ">=24"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"dev": "node scripts/dev.mjs",
+		"check": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.web.json",
+		"build": "node scripts/build.mjs",
+		"test": "node --test 'test/unit/*.test.ts'",
+		"test:integration": "node --test --test-concurrency=1 'test/integration/*.test.ts'",
+		"test:ui": "node --test --test-concurrency=1 'test/ui/*.test.ts'",
+		"prepack": "node scripts/build.mjs"
+	},
+	"dependencies": {
+		"@hono/node-server": "^2.2.0",
+		"hono": "^5.0.6",
+		"ssh2": "^2.0.0",
+		"ws": "^8.23.4"
+	},
+	"devDependencies": {
+		"@codemirror/commands": "^6.11.2",
+		"@codemirror/language": "^6.13.1",
+		"@codemirror/language-data": "^6.5.2",
+		"@codemirror/search": "^6.7.3",
+		"@codemirror/state": "^6.7.6",
+		"@codemirror/view": "^6.44.5",
+		"@fontsource-variable/jetbrains-mono": "^6.0.0",
+		"@lezer/highlight": "^1.2.5",
+		"@tailwindcss/vite": "^4.3.5",
+		"@types/node": "24",
+		"@types/react": "^19.3.4",
+		"@types/react-dom": "^19.3.0",
+		"@types/ssh2": "^1.15.6",
+		"@types/ws": "^8.18.2",
+		"@vitejs/plugin-react": "^6.4.0",
+		"@xterm/addon-fit": "^0.11.0",
+		"@xterm/addon-search": "^0.16.0",
+		"@xterm/xterm": "^6.0.0",
+		"codemirror": "^6.0.2",
+		"inter-ui": "^4.1.1",
+		"lucide-react": "^1.96.0",
+		"playwright": "^1.66.1",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1",
+		"tailwindcss": "^4.3.5",
+		"typescript": "^7.1.2",
+		"uplot": "^1.6.32",
+		"uqr": "^0.1.3",
+		"vite": "^8.4.6"
+	}
+}

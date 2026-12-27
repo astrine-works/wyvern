@@ -1,0 +1,29 @@
+Unit=dpkg-db-backup.service
+NextElapseUSecRealtime=Mon 2026-12-28 00:00:00 UTC
+LastTriggerUSec=
+Id=dpkg-db-backup.timer
+
+Unit=motd-news.service
+NextElapseUSecRealtime=Sun 2026-12-27 18:21:58 UTC
+LastTriggerUSec=
+Id=motd-news.timer
+
+Unit=apt-daily.service
+NextElapseUSecRealtime=Sun 2026-12-27 11:15:47 UTC
+LastTriggerUSec=
+Id=apt-daily.timer
+
+Unit=apt-daily-upgrade.service
+NextElapseUSecRealtime=Sun 2026-12-27 06:26:03 UTC
+LastTriggerUSec=
+Id=apt-daily-upgrade.timer
+
+Unit=e2scrub_all.service
+NextElapseUSecRealtime=Sun 2026-12-27 03:10:22 UTC
+LastTriggerUSec=
+Id=e2scrub_all.timer
+
+Unit=systemd-tmpfiles-clean.service
+NextElapseUSecRealtime=
+LastTriggerUSec=
+Id=systemd-tmpfiles-clean.timer

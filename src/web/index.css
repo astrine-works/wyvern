@@ -1,0 +1,310 @@
+@import "tailwindcss";
+@import "inter-ui/inter-variable.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+
+@theme {
+	--color-*: initial;
+	--color-white: #fff;
+	--color-bg: #07060a;
+	--color-surface: #0e0c13;
+	--color-raised: #14111b;
+	--color-line: #231f30;
+	--color-fg: #ece9f5;
+	--color-muted: #948da6;
+	--color-accent: #a78bfa;
+	--color-accent-fill: #7c3aed;
+	--color-ok: #4ade80;
+	--color-warn: #fbbf24;
+	--color-crit: #f87171;
+	--font-sans: "InterVariable", ui-sans-serif, system-ui, sans-serif;
+	--font-sans--font-feature-settings: "tnum", "zero", "cv01", "cv02", "cv03", "cv04", "cv06", "cv09", "cv10", "cv11",
+		"cv13", "ss08", "dlig";
+	--font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+	--text-xs: 11.5px;
+	--text-xs--line-height: 16px;
+	--text-sm: 13px;
+	--text-sm--line-height: 20px;
+	--text-base: 15px;
+	--text-base--line-height: 22px;
+	--text-lg: 18px;
+	--text-lg--line-height: 26px;
+}
+
+@layer base {
+	:root {
+		color-scheme: dark;
+		accent-color: var(--color-accent-fill);
+		scrollbar-color: var(--color-line) transparent;
+	}
+	html,
+	body,
+	#root {
+		height: 100%;
+	}
+	body {
+		background: var(--color-bg);
+		color: var(--color-fg);
+		font-size: 13px;
+		line-height: 20px;
+		-webkit-font-smoothing: antialiased;
+	}
+	::selection {
+		background: color-mix(in oklab, var(--color-accent-fill) 60%, transparent);
+	}
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 1px;
+		border-radius: 4px;
+	}
+	button:not(:disabled),
+	summary {
+		cursor: pointer;
+	}
+	dialog::backdrop {
+		background: rgb(4 3 6 / 0.7);
+	}
+}
+
+@layer components {
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		height: 28px;
+		padding: 0 10px;
+		border: 1px solid var(--color-line);
+		border-radius: 6px;
+		background: var(--color-raised);
+		color: var(--color-fg);
+		font-weight: 500;
+		white-space: nowrap;
+		transition: border-color 0.15s, background-color 0.15s, color 0.15s, transform 0.1s;
+	}
+	.btn:active:not(:disabled) {
+		transform: scale(0.97);
+	}
+	.btn:hover:not(:disabled) {
+		border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-line));
+	}
+	.btn:disabled {
+		opacity: 0.5;
+	}
+	.btn-primary {
+		border-color: transparent;
+		background: var(--color-accent-fill);
+		color: #fff;
+	}
+	.btn-primary:hover:not(:disabled) {
+		border-color: transparent;
+		background: color-mix(in oklab, var(--color-accent-fill) 88%, #000);
+	}
+	.btn-danger {
+		border-color: color-mix(in oklab, var(--color-crit) 40%, var(--color-line));
+		color: var(--color-crit);
+	}
+	.btn-ghost {
+		border-color: transparent;
+		background: transparent;
+		color: var(--color-muted);
+	}
+	.btn-ghost:hover:not(:disabled) {
+		border-color: transparent;
+		background: var(--color-raised);
+		color: var(--color-fg);
+	}
+	.btn-icon {
+		width: 28px;
+		padding: 0;
+	}
+	.input {
+		width: 100%;
+		height: 30px;
+		padding: 0 9px;
+		border: 1px solid var(--color-line);
+		border-radius: 6px;
+		background: var(--color-bg);
+		color: var(--color-fg);
+	}
+	.input::placeholder {
+		color: color-mix(in oklab, var(--color-muted) 75%, transparent);
+	}
+	.input:focus-visible {
+		outline-offset: -1px;
+		border-radius: 6px;
+	}
+	textarea.input {
+		height: auto;
+		padding: 7px 9px;
+		line-height: 19px;
+	}
+	.panel {
+		border: 1px solid var(--color-line);
+		border-radius: 8px;
+		background: var(--color-surface);
+	}
+	.grid-table {
+		width: 100%;
+		border-collapse: collapse;
+	}
+	.grid-table th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		height: 30px;
+		padding: 0 10px;
+		background: var(--color-surface);
+		box-shadow: inset 0 -1px var(--color-line);
+		color: var(--color-muted);
+		font-size: 11.5px;
+		font-weight: 500;
+		text-align: left;
+		white-space: nowrap;
+	}
+	.grid-table td {
+		height: 32px;
+		padding: 0 10px;
+		border-bottom: 1px solid color-mix(in oklab, var(--color-line) 60%, transparent);
+		white-space: nowrap;
+	}
+	.grid-table tbody tr {
+		transition: background-color 0.15s;
+	}
+	.grid-table tbody tr:last-child td {
+		border-bottom: 0;
+	}
+	.grid-table tbody tr:hover,
+	.grid-table tbody tr:focus-within {
+		background: var(--color-raised);
+	}
+	.grid-table .num {
+		text-align: right;
+	}
+	.grid-table .wide {
+		width: 100%;
+		max-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.link {
+		color: var(--color-accent);
+	}
+	.link:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+}
+
+/*
+ * Motion. Text that changes dissolves through a blur; surfaces fade in with a small shift.
+ * Everything is under 260 ms and nothing loops, so a screen full of live numbers stays calm.
+ */
+@keyframes swap-in {
+	from {
+		opacity: 0;
+		filter: blur(5px);
+	}
+}
+@keyframes swap-out {
+	to {
+		opacity: 0;
+		filter: blur(5px);
+	}
+}
+@keyframes enter {
+	from {
+		opacity: 0;
+		filter: blur(6px);
+		transform: translateY(6px);
+	}
+}
+@keyframes pop {
+	from {
+		opacity: 0;
+		transform: scale(0.6);
+	}
+}
+@keyframes lift {
+	from {
+		opacity: 0;
+		filter: blur(4px);
+		transform: translateY(8px) scale(0.98);
+	}
+}
+@keyframes fade {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes draw {
+	from {
+		stroke-dashoffset: 1;
+	}
+}
+.swap {
+	position: relative;
+	display: inline-block;
+	white-space: pre;
+}
+.swap > span {
+	display: inline-block;
+	animation: swap-in 0.24s ease-out;
+}
+/* the old text is a pseudo-element, so it is never selected, copied or read aloud */
+.swap::after {
+	content: attr(data-old);
+	position: absolute;
+	inset: 0 auto auto 0;
+	opacity: 0;
+	pointer-events: none;
+	animation: swap-out 0.18s ease-in;
+	animation-fill-mode: backwards;
+}
+.enter {
+	animation: enter 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.pop {
+	animation: pop 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.lift {
+	animation: lift 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+dialog[open]::backdrop {
+	animation: fade 0.18s ease-out;
+}
+.draw {
+	stroke-dasharray: 1;
+	animation: draw 0.6s ease-out;
+}
+
+/* charts */
+.uplot {
+	font-family: var(--font-sans) !important;
+}
+.u-legend {
+	display: none;
+}
+.u-select {
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent) !important;
+}
+
+/* terminal */
+.xterm {
+	height: 100%;
+	padding: 6px 4px 4px 8px;
+}
+.xterm .xterm-viewport {
+	background: transparent !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		transition-duration: 0s !important;
+		animation-delay: 0s !important;
+		animation-duration: 0s !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+	}
+}

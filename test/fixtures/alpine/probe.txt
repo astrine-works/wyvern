@@ -1,0 +1,9 @@
+hostname=alpine-1
+kernel=7.3.6-arch1-2
+arch=x86_64
+cpus=16
+os_id=alpine
+os_name="Alpine Linux v3.22"
+pkg=apk
+crontab=1
+sudo=root

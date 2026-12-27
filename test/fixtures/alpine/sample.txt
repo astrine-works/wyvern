@@ -1,0 +1,28 @@
+@stat
+cpu  229324 648 30007 8379705 3897 16369 4501 0 0 0
+@mem
+MemTotal:       16288544 kB
+MemFree:          818376 kB
+MemAvailable:    6335756 kB
+Buffers:          390160 kB
+Cached:          4836480 kB
+SwapTotal:       8143868 kB
+SwapFree:        7860824 kB
+@load
+1.59 1.12 0.95 1/2002 37
+@up
+5513.08 83797.07
+@net
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0
+  eth0: 2715619    1607    0    0    0     0          0         0    43620     630    0    0    0     0       0          0
+@df
+Filesystem           1024-blocks    Used Available Capacity Mounted on
+overlay              251296508 220773320  17711876  93% /
+tmpfs                    65536         0     65536   0% /dev
+shm                      65536         0     65536   0% /dev/shm
+/dev/nvme0n1p5       251296508 220773320  17711876  93% /etc/hostname
+/dev/nvme0n1p5       251296508 220773320  17711876  93% /etc/hosts
+/dev/nvme0n1p5       251296508 220773320  17711876  93% /etc/resolv.conf
+@end

@@ -1,0 +1,24 @@
+Unit=apt-daily-upgrade.service
+NextElapseUSecRealtime=Sun 2026-12-27 06:00:40 UTC
+LastTriggerUSec=
+Id=apt-daily-upgrade.timer
+
+Unit=systemd-tmpfiles-clean.service
+NextElapseUSecRealtime=
+LastTriggerUSec=
+Id=systemd-tmpfiles-clean.timer
+
+Unit=man-db.service
+NextElapseUSecRealtime=Mon 2026-12-28 03:34:49 UTC
+LastTriggerUSec=
+Id=man-db.timer
+
+Unit=dpkg-db-backup.service
+NextElapseUSecRealtime=Mon 2026-12-28 00:00:00 UTC
+LastTriggerUSec=
+Id=dpkg-db-backup.timer
+
+Unit=apt-daily.service
+NextElapseUSecRealtime=Sun 2026-12-27 06:45:13 UTC
+LastTriggerUSec=
+Id=apt-daily.timer

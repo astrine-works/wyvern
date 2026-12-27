@@ -1,0 +1,106 @@
+import { Ban, CircleAlert, CircleCheck, CircleDashed, KeyRound, LoaderCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { Run, RunStatus, RunTarget } from '../../shared/api.ts';
+import { api, attempt } from '../lib/api.ts';
+import { onEvent, useStore } from '../lib/store.ts';
+import { askSudo } from './dialogs.tsx';
+import { Spinner, Swap } from './ui.tsx';
+
+const looks: Record<RunStatus, { icon: typeof Ban; tone: string; label: string }> = {
+	queued: { icon: CircleDashed, tone: 'text-muted', label: 'Waiting' },
+	running: { icon: LoaderCircle, tone: 'text-muted', label: 'Running' },
+	done: { icon: CircleCheck, tone: 'text-ok', label: 'Done' },
+	failed: { icon: CircleAlert, tone: 'text-crit', label: 'Failed' },
+	'needs-sudo': { icon: KeyRound, tone: 'text-warn', label: 'Needs the sudo password' },
+	cancelled: { icon: Ban, tone: 'text-muted', label: 'Cancelled' },
+};
+
+/** Follows one run. `again` starts the same script on the given server. */
+export function RunView({ id, compact, finished, again }: { id: string; compact?: boolean; finished?: () => void; again?: (run: Run, serverId: number) => void }) {
+	const [run, setRun] = useState<Run | null>(null);
+	const live = useStore((s) => s.live);
+	const done = useRef(finished);
+	done.current = finished;
+	useEffect(() => {
+		let current = true;
+		const load = async () => {
+			const r = await attempt(() => api.get<Run>(`/runs/${id}`));
+			if (current && r) setRun(r);
+		};
+		const patch = (serverId: number, p: (t: RunTarget) => Partial<RunTarget>) =>
+			setRun((r) => r && { ...r, targets: r.targets.map((t) => (t.serverId === serverId ? { ...t, ...p(t) } : t)) });
+		const off = onEvent((e) => {
+			if (e.type === 'run' && e.id === id) {
+				patch(e.target.serverId, () => e.target);
+				if (e.finished) {
+					void load(); // chunks sent while the first load was under way are only in the stored run
+					done.current?.();
+				}
+			} else if (e.type === 'run-output' && e.id === id) patch(e.serverId, (t) => ({ output: t.output + e.chunk }));
+		});
+		void load();
+		return () => {
+			current = false;
+			off();
+		};
+	}, [id, live]);
+	if (!run) return <Spinner />;
+	const ok = run.targets.filter((t) => t.status === 'done').length;
+	return (
+		<div>
+			{!compact && (
+				<div className="flex items-center gap-3 border-b border-line px-3 py-2">
+					<span className="min-w-0 truncate font-medium">{run.title}</span>
+					<span className="shrink-0 text-muted">
+						{ok} of {run.targets.length} done
+					</span>
+					{!run.finished && (
+						<button type="button" className="btn ml-auto" onClick={() => attempt(() => api.post(`/runs/${id}/cancel`))}>
+							Cancel
+						</button>
+					)}
+				</div>
+			)}
+			{run.targets.map((t) => (
+				<Target key={t.serverId} target={t} open={compact || run.targets.length <= 3 || t.status === 'failed'} again={again && (() => again(run, t.serverId))} />
+			))}
+		</div>
+	);
+}
+
+function Target({ target: t, open, again }: { target: RunTarget; open: boolean; again?: () => void }) {
+	const { icon: Icon, tone, label } = looks[t.status];
+	const box = useRef<HTMLPreElement>(null);
+	useEffect(() => {
+		if (box.current) box.current.scrollTop = box.current.scrollHeight;
+	}, [t.output]);
+	return (
+		<details open={open} className="border-b border-line last:border-b-0">
+			<summary className="flex h-9 items-center gap-2 px-3 hover:bg-raised">
+				<Icon size={14} className={`${tone} ${t.status === 'running' ? 'animate-spin' : ''}`} aria-hidden />
+				<span className="font-medium">{t.name}</span>
+				<span className={tone}>
+					<Swap>{label}</Swap>
+				</span>
+				{t.code !== null && t.code !== 0 && <span className="text-muted">exit code {t.code}</span>}
+				{t.ms !== null && <span className="ml-auto text-xs text-muted">{(t.ms / 1000).toFixed(1)} s</span>}
+			</summary>
+			{(t.output || t.error) && (
+				<div className="px-3 pb-3">
+					{t.error && <p className="mb-2 text-muted">{t.error}</p>}
+					{t.status === 'needs-sudo' && again && (
+						<button type="button" className="btn mb-2" onClick={() => attempt(async () => (await askSudo(t.serverId)) && again())}>
+							Enter password and run
+						</button>
+					)}
+					{t.output && (
+						<pre ref={box} className="max-h-90 overflow-auto rounded-md border border-line bg-bg p-2.5 font-mono text-xs break-words whitespace-pre-wrap">
+							{t.output}
+						</pre>
+					)}
+					{t.truncated && <p className="mt-1 text-muted">Output after the first 512 KB is not shown.</p>}
+				</div>
+			)}
+		</details>
+	);
+}
