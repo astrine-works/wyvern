@@ -1,11 +1,11 @@
-import { CircleAlert, Plus, TriangleAlert } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Alert, ConnState, ServerView } from '../../shared/api.ts';
 import { describeAudit } from './Audit.tsx';
 import { ago, duration, plural, rate } from '../lib/format.ts';
 import { Link } from '../lib/router.tsx';
 import { setViewed, useStore } from '../lib/store.ts';
-import { Empty, Level, rowKeys, Section, Sparkline, StateIcon, StateLine, Live, Swap } from '../ui/ui.tsx';
+import { Empty, Level, rowKeys, Section, SeverityIcon, Sparkline, StateIcon, StateLine, Live, Swap } from '../ui/ui.tsx';
 
 const MOST = 12;
 const trouble: ConnState[] = ['offline', 'auth-failed', 'hostkey-changed'];
@@ -163,14 +163,9 @@ function Attention() {
 			<div className="py-1 empty:hidden">
 				{groups.slice(0, MOST).map((list) => {
 					const [first] = list as [Alert, ...Alert[]];
-					const crit = list.some((a) => a.severity === 'crit');
 					return (
 						<Link key={first.serverId} href={`/servers/${first.serverId}`} className={row} title={list.map((a) => a.message).join('\n')}>
-							{crit ? (
-								<CircleAlert size={14} className="mt-0.75 shrink-0 text-crit" aria-label="Critical" />
-							) : (
-								<TriangleAlert size={14} className="mt-0.75 shrink-0 text-warn" aria-label="Warning" />
-							)}
+							<SeverityIcon severity={first.severity} />
 							<span className="min-w-0 flex-1 break-words">
 								<span className="font-medium">{first.serverName}</span> <span className="text-muted">{first.message}</span>
 								{list.length > 1 && <span className="text-muted"> and {list.length - 1} more</span>}
@@ -190,7 +185,7 @@ function Attention() {
 				))}
 				{reboot.map((s) => (
 					<Link key={s.id} href={`/servers/${s.id}/system`} className={row}>
-						<TriangleAlert size={14} className="mt-0.75 shrink-0 text-warn" aria-label="Warning" />
+						<SeverityIcon severity="warn" />
 						<span>
 							<span className="font-medium">{s.name}</span> <span className="text-muted">restart to finish updates</span>
 						</span>

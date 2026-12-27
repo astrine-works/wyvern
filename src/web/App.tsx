@@ -14,9 +14,10 @@ import { RunPage } from './pages/Run.tsx';
 import { ServerPage } from './pages/Server.tsx';
 import { Servers } from './pages/Servers.tsx';
 import { SettingsPage } from './pages/Settings.tsx';
+import { AlertsMenu } from './ui/AlertsMenu.tsx';
 import { confirm, Overlays } from './ui/dialogs.tsx';
 import { openPalette, usePaletteKey } from './ui/Palette.tsx';
-import { Boundary, Empty, Spinner, Swap } from './ui/ui.tsx';
+import { Boundary, Empty, Spinner } from './ui/ui.tsx';
 
 addEventListener('beforeunload', (e) => {
 	if (liveSessions()) e.preventDefault();
@@ -43,7 +44,6 @@ const nav = [
 
 function Shell() {
 	const { pathname } = useLocation();
-	const alerts = useStore((s) => s.alerts.length);
 	const live = useStore((s) => s.live);
 	const auth = useStore((s) => s.auth);
 	usePaletteKey();
@@ -79,11 +79,7 @@ function Shell() {
 							Reconnecting to the panel
 						</span>
 					)}
-					{alerts > 0 && (
-						<Link href="/" className="btn btn-ghost">
-							<Bell size={13} /> <Swap>{String(alerts)}</Swap> <span className="max-sm:sr-only">{alerts === 1 ? 'alert' : 'alerts'}</span>
-						</Link>
-					)}
+					<AlertsMenu />
 					<Link href="/settings" className="btn btn-ghost" aria-label={`Settings for ${auth?.status === 'ok' ? auth.user : 'you'}`}>
 						<UserRound size={13} /> <span className="max-sm:hidden">{auth?.status === 'ok' && auth.user}</span>
 					</Link>

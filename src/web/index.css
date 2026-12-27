@@ -150,6 +150,23 @@
 	dialog[open]::backdrop {
 		opacity: 1;
 	}
+	[popover] {
+		opacity: 0;
+		filter: blur(4px);
+		transform: translateY(-6px) scale(0.98);
+		transform-origin: top right;
+		transition: opacity 0.16s, filter 0.16s, transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1), overlay 0.16s allow-discrete, display 0.16s allow-discrete;
+	}
+	[popover]:popover-open {
+		opacity: 1;
+		filter: none;
+		transform: none;
+		@starting-style {
+			opacity: 0;
+			filter: blur(4px);
+			transform: translateY(-6px) scale(0.98);
+		}
+	}
 	details::details-content {
 		height: 0;
 		overflow: clip;

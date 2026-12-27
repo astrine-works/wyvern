@@ -1,6 +1,6 @@
 import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Copy, KeyRound, LoaderCircle, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { Component, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
-import type { ConnState, ServerView } from '../../shared/api.ts';
+import type { Alert, ConnState, ServerView } from '../../shared/api.ts';
 import { attempt, type Failure, type Loaded } from '../lib/api.ts';
 import { duration } from '../lib/format.ts';
 import { askSudo } from './dialogs.tsx';
@@ -35,6 +35,15 @@ export function StateLine({ server }: { server: ServerView }) {
 			</span>
 			{down && <span className="truncate text-muted">{[server.detail, duration(Date.now() - server.since)].filter(Boolean).join(', ')}</span>}
 		</span>
+	);
+}
+
+/** Lines up with the first line of text beside it. */
+export function SeverityIcon({ severity }: { severity: Alert['severity'] }) {
+	return severity === 'crit' ? (
+		<CircleAlert size={14} className="mt-0.75 shrink-0 text-crit" aria-label="Critical" />
+	) : (
+		<TriangleAlert size={14} className="mt-0.75 shrink-0 text-warn" aria-label="Warning" />
 	);
 }
 

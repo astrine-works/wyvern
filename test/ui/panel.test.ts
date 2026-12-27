@@ -205,6 +205,27 @@ test('20 servers update live, one goes away and comes back', async () => {
 	await page.getByText('20 online').waitFor({ timeout: 30_000 });
 });
 
+test('the alerts button lists every alert, and each leads to its cause', async () => {
+	const button = page.getByRole('button', { name: /alerts?$/ });
+	const menu = page.getByRole('dialog', { name: 'Active alerts' });
+	await button.click();
+	await menu.waitFor();
+	await until('every alert to be listed', async () => (await menu.getByRole('listitem').count()) === panel.running.panel.alerts.active().length);
+	await sleep(250);
+	await shot('alerts-menu');
+	await page.keyboard.press('Escape');
+	await menu.waitFor({ state: 'hidden' });
+	await button.click();
+	await menu.getByRole('link', { name: /web-1 broken\.service failed/ }).click();
+	await page.waitForURL('**/servers/1/services?unit=broken.service');
+	await menu.waitFor({ state: 'hidden' });
+	await page.getByRole('heading', { name: 'broken.service' }).waitFor();
+	await button.click();
+	await menu.getByRole('link', { name: 'Alert rules' }).click();
+	await page.waitForURL('**/alerts');
+	await page.getByRole('link', { name: 'Fleet', exact: true }).click();
+});
+
 test('narrow screens, log out and log in', async () => {
 	await page.setViewportSize({ width: 390, height: 780 });
 	await shot('narrow');
