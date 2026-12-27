@@ -91,9 +91,11 @@ export function createApp(panel: Panel, sockets: Sockets) {
 
 	api.get('/status', (c) => {
 		const s = auth.session(getCookie(c, cookie));
-		const status: AuthStatus = s ? { status: 'ok', user: s.user, reauthUntil: s.reauthUntil } : { status: auth.needsSetup ? 'setup' : 'login' };
+		const { skipCode } = auth;
+		const status: AuthStatus = s ? { status: 'ok', user: s.user, reauthUntil: s.reauthUntil, skipCode } : { status: auth.needsSetup ? 'setup' : 'login', skipCode };
 		return c.json(status);
 	});
+	const codeOf = (b: Input) => (auth.skipCode ? '' : b.text('code', { max: 10, label: 'Code' }).replaceAll(' ', ''));
 	api.post('/setup/begin', async (c) => c.json(await auth.beginSetup(c.get('ip'), (await body(c)).text('token'))));
 	api.post('/setup/finish', async (c) => {
 		const b = await body(c);
@@ -103,7 +105,7 @@ export function createApp(panel: Panel, sockets: Sockets) {
 			token: b.text('token'),
 			name,
 			password: b.text('password', { min: 12, max: 1024, label: 'Password' }),
-			code: b.text('code', { max: 10, label: 'Code' }).replaceAll(' ', ''),
+			code: codeOf(b),
 		};
 		const token = await act(c, null, 'setup', name, () => auth.finishSetup(c.get('ip'), agent(c), answers));
 		signIn(c, token);
@@ -113,7 +115,7 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		const b = await body(c);
 		const name = b.text('name', { label: 'Name' }).trim();
 		const password = b.text('password', { max: 1024, label: 'Password' });
-		const code = b.text('code', { max: 10, label: 'Code' }).replaceAll(' ', '');
+		const code = codeOf(b);
 		const token = await act(c, null, 'login', '', () => auth.login(c.get('ip'), agent(c), name, password, code));
 		signIn(c, token);
 		return c.json({});

@@ -311,9 +311,9 @@ export interface SessionInfo {
 }
 
 export type AuthStatus =
-	| { status: 'setup' }
-	| { status: 'login' }
-	| { status: 'ok'; user: string; reauthUntil: number };
+	| { status: 'setup'; skipCode: boolean }
+	| { status: 'login'; skipCode: boolean }
+	| { status: 'ok'; user: string; reauthUntil: number; skipCode: boolean };
 
 export type ErrorCode =
 	| 'bad-request'

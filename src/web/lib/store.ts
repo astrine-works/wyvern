@@ -110,7 +110,7 @@ export async function refreshAuth() {
 		timer = setTimeout(() => void refreshAuth(), Math.min(1000 * 2 ** retry++, 15_000));
 	}
 }
-export function signedOut(auth: AuthStatus = { status: 'login' }) {
+export function signedOut(auth: AuthStatus = { status: 'login', skipCode: state.auth?.skipCode ?? false }) {
 	const ws = socket;
 	socket = null;
 	ws?.close();

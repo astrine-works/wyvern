@@ -54,15 +54,18 @@ export class Auth {
 	readonly #db: Db;
 	readonly #settings: Settings;
 	readonly #vault: Vault;
+	/** See Options.skipCode. */
+	readonly skipCode: boolean;
 	readonly #perIp = new Limiter(8);
 	readonly #total = new Limiter(100);
 	/** Setup in progress: the TOTP secret shown to the browser, kept until its first code is confirmed. */
 	#pending: { secret: string } | null = null;
 
-	constructor(db: Db, settings: Settings, vault: Vault) {
+	constructor(db: Db, settings: Settings, vault: Vault, skipCode = false) {
 		this.#db = db;
 		this.#settings = settings;
 		this.#vault = vault;
+		this.skipCode = skipCode;
 	}
 
 	get #owner(): UserRow | undefined {
@@ -108,7 +111,7 @@ export class Auth {
 			this.#checkSetupToken(input.token);
 			if (!this.#pending) throw new ApiError('bad-request', 'Open the setup link again.');
 			const { secret } = this.#pending;
-			const step = checkTotp(secret, input.code, 0);
+			const step = this.skipCode ? 0 : checkTotp(secret, input.code, 0);
 			if (step === null) throw new ApiError('bad-request', 'That code does not match. Check the clock on your phone and on this machine.');
 			const hash = await hashPassword(input.password);
 			this.#checkSetupToken(input.token); // hashing took a while: someone else may have finished first
@@ -126,13 +129,15 @@ export class Auth {
 			const user = this.#owner;
 			if (!user) throw new ApiError('forbidden', 'Wyvern is not set up yet.');
 			const good = await checkPassword(password, user.password);
-			const step = checkTotp(this.#vault.open(user.totp, 'totp'), code, user.totp_step);
+			const step = this.skipCode ? user.totp_step : checkTotp(this.#vault.open(user.totp, 'totp'), code, user.totp_step);
 			// one message for every cause, so a guess reveals nothing
 			if (!good || step === null || !sameText(name.toLowerCase(), user.name.toLowerCase())) {
 				throw new ApiError('forbidden', 'Wrong name, password or code. A code works only once.');
 			}
-			const used = this.#db.prepare('UPDATE users SET totp_step = ? WHERE id = ? AND totp_step < ?').run(step, user.id, step);
-			if (!used.changes) throw new ApiError('forbidden', 'Wrong name, password or code. A code works only once.');
+			if (!this.skipCode) {
+				const used = this.#db.prepare('UPDATE users SET totp_step = ? WHERE id = ? AND totp_step < ?').run(step, user.id, step);
+				if (!used.changes) throw new ApiError('forbidden', 'Wrong name, password or code. A code works only once.');
+			}
 			return this.#open(user.id, ip, agent);
 		});
 	}

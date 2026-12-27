@@ -25,7 +25,11 @@ Options
   --trust-proxy             a reverse proxy in front handles HTTPS
   --public-url <url>        the address you open in the browser, needed for anything but localhost
 
-Every option can be set as an environment variable, such as WYVERN_PORT.
+Each of these can be set as an environment variable, such as WYVERN_PORT.
+
+Testing
+  --insecure-skip-code      do not ask for an authenticator code, only on this machine
+
 https://docs.astrine.works/wyvern/`;
 
 function openExisting(dir: string) {
@@ -44,6 +48,7 @@ async function main() {
 			'tls-key': { type: 'string' },
 			'trust-proxy': { type: 'boolean' },
 			'public-url': { type: 'string' },
+			'insecure-skip-code': { type: 'boolean' },
 			help: { type: 'boolean', short: 'h' },
 			version: { type: 'boolean', short: 'v' },
 		},
@@ -74,8 +79,12 @@ async function main() {
 	}
 	if (command) throw new ConfigError(`Unknown command: ${command}. See wyvern --help.`);
 
-	const running = await startServer(options(values));
+	const opts = options(values);
+	const running = await startServer(opts);
 	console.log(`Wyvern ${version} is running at ${running.url}`);
+	if (opts.skipCode) {
+		console.log('\nTesting mode: no authenticator code is asked for. Do not add servers you care about.\nAn account made now has no authenticator. Run wyvern reset-password before you use it without this option.');
+	}
 	if (running.setupUrl) console.log(`\nOpen this link to finish the setup. It works once:\n\n  ${running.setupUrl}\n`);
 	const stop = () => {
 		process.off('SIGINT', stop);

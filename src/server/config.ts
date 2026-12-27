@@ -10,6 +10,8 @@ export interface Options {
 	trustProxy: boolean;
 	/** Origin the browser uses. Only its Host is accepted, besides loopback names on a loopback bind. */
 	publicUrl: URL | null;
+	/** For testing: setup and login ask for no authenticator code. Only possible on a loopback bind. */
+	skipCode: boolean;
 }
 
 export interface Flags {
@@ -20,6 +22,7 @@ export interface Flags {
 	'tls-key'?: string;
 	'trust-proxy'?: boolean;
 	'public-url'?: string;
+	'insecure-skip-code'?: boolean;
 }
 
 export const isLoopback = (host: string) => host === 'localhost' || host === '::1' || /^127(\.\d{1,3}){3}$/.test(host);
@@ -62,6 +65,11 @@ export function options(flags: Flags, env = process.env): Options {
 		throw new ConfigError('Pass --public-url with the address you open in the browser, such as https://panel.example.com');
 	}
 
+	const skipCode = flags['insecure-skip-code'] ?? false;
+	if (skipCode && (!isLoopback(host) || trustProxy || (publicUrl && !isLoopback(publicUrl.hostname)))) {
+		throw new ConfigError('--insecure-skip-code is for testing on your own machine. It does not work with --trust-proxy, or with a --host or --public-url that others can reach.');
+	}
+
 	const read = (path: string) => {
 		try {
 			return readFileSync(path);
@@ -76,5 +84,6 @@ export function options(flags: Flags, env = process.env): Options {
 		tls: cert && key ? { cert: read(cert), key: read(key) } : null,
 		trustProxy,
 		publicUrl,
+		skipCode,
 	};
 }

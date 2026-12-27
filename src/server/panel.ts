@@ -37,7 +37,7 @@ export class Panel {
 		this.settings = new Settings(this.#db);
 		const vault = openVault(options.dataDir, this.settings);
 		const emit = (e: PanelEvent) => this.emit(e);
-		this.auth = new Auth(this.#db, this.settings, vault);
+		this.auth = new Auth(this.#db, this.settings, vault, options.skipCode);
 		this.store = new Store(this.#db, vault);
 		this.engine = new Engine(this.store);
 		this.history = new History(this.#db, this.engine);

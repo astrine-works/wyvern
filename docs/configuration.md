@@ -14,6 +14,11 @@
 
 `XDG_DATA_HOME` is respected.
 
+To try Wyvern without an authenticator app, start it with `--insecure-skip-code`. Setup and login then
+ask only for the password. It works only while Wyvern is reachable from its own machine alone, and has
+no variable, so it cannot be left on by accident. An account made this way has no authenticator: run
+`wyvern reset-password` before you start Wyvern without the option.
+
 ## Open it from other machines
 
 The simplest safe way is an SSH tunnel, with nothing to configure:

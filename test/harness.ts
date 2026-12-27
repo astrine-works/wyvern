@@ -43,7 +43,7 @@ export class TestPanel {
 	secret = '';
 
 	async start() {
-		this.running = await startServer({ host: '127.0.0.1', port: this.port, dataDir: this.dir, tls: null, trustProxy: false, publicUrl: null });
+		this.running = await startServer({ host: '127.0.0.1', port: this.port, dataDir: this.dir, tls: null, trustProxy: false, publicUrl: null, skipCode: false });
 		this.port = Number(new URL(this.running.url).port);
 		return this;
 	}

@@ -79,6 +79,23 @@ test('setup token, login, code reuse and lockout', async () => {
 	db.close();
 });
 
+test('without codes the password still counts, and codes are back once the option is gone', async () => {
+	const at = mkdtempSync(join(dir, 'skip-'));
+	const db = openDb(at);
+	const settings = new Settings(db);
+	const vault = openVault(at, settings, {});
+	const testing = new Auth(db, settings, vault, true);
+	const token = testing.newSetupToken();
+	await testing.beginSetup('1.1.1.1', token);
+	const password = 'correct horse battery';
+	await testing.finishSetup('1.1.1.1', 'ua', { token, name: 'owner', password, code: '' });
+	for (let i = 0; i < 2; i++) assert.ok(testing.session(await testing.login('1.1.1.1', 'ua', 'owner', password, '')));
+	await assert.rejects(testing.login('1.1.1.1', 'ua', 'owner', 'wrong password!', ''), /Wrong/);
+	await assert.rejects(testing.login('1.1.1.1', 'ua', 'other', password, ''), /Wrong/);
+	await assert.rejects(new Auth(db, settings, vault).login('1.1.1.1', 'ua', 'owner', password, ''), /Wrong/);
+	db.close();
+});
+
 test('the limiter counts per key and forgets on success', () => {
 	const l = new Limiter(2);
 	l.take('a');
@@ -123,6 +140,12 @@ test('a public address needs encryption and a public URL', () => {
 	assert.throws(() => options({ 'tls-cert': 'x' }, env), /together/);
 	assert.equal(options({ host: '0.0.0.0', 'trust-proxy': true, 'public-url': 'https://p.example' }, env).publicUrl!.host, 'p.example');
 	assert.throws(() => options({ port: '80x' }, env));
+	const skip = { 'insecure-skip-code': true };
+	assert.equal(options({}, env).skipCode, false);
+	assert.equal(options(skip, env).skipCode, true);
+	assert.throws(() => options({ ...skip, 'public-url': 'https://p.example' }, env), /testing/);
+	assert.throws(() => options({ ...skip, 'trust-proxy': true, 'public-url': 'https://p.example' }, env), /testing/);
+	assert.throws(() => options({ ...skip, host: '0.0.0.0', 'trust-proxy': true, 'public-url': 'https://p.example' }, env), /testing/);
 });
 
 test('input that names things on a server', () => {

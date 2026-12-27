@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { renderSVG } from 'uqr';
 import { api } from '../lib/api.ts';
 import { navigate, useLocation } from '../lib/router.tsx';
-import { refreshAuth } from '../lib/store.ts';
+import { refreshAuth, useStore } from '../lib/store.ts';
 import { Field } from '../ui/dialogs.tsx';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -44,11 +44,15 @@ function useSubmit(send: (data: Record<string, string>) => Promise<unknown>) {
 	return { onSubmit, busy, message };
 }
 
-const Code = () => (
-	<Field label="6-digit code">
-		<input name="code" className="input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required />
-	</Field>
-);
+function Code() {
+	const skipCode = useStore((s) => s.auth?.skipCode);
+	if (skipCode) return <p className="text-warn">Testing mode: no authenticator code needed.</p>;
+	return (
+		<Field label="6-digit code">
+			<input name="code" className="input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required />
+		</Field>
+	);
+}
 
 export function Login() {
 	const { onSubmit, busy, message } = useSubmit((d) => api.post('/login', d));
@@ -76,6 +80,7 @@ export function Login() {
 
 export function Setup() {
 	const token = useLocation().hash.slice(1);
+	const skipCode = useStore((s) => s.auth?.skipCode);
 	const [secret, setSecret] = useState('');
 	const [problem, setProblem] = useState('');
 	useEffect(() => {
@@ -106,15 +111,17 @@ export function Setup() {
 				<Field label="Repeat the password">
 					<input name="repeat" type="password" className="input" autoComplete="new-password" required />
 				</Field>
-				<div className="mt-1 flex gap-3">
-					<img src={`data:image/svg+xml,${encodeURIComponent(renderSVG(uri, { border: 2 }))}`} alt="QR code for an authenticator app" width={132} height={132} className="rounded-lg" />
-					<div className="min-w-0 text-muted">
-						Scan this with an authenticator app, or type in the key:
-						<code data-testid="secret" className="mt-1 block font-mono text-xs break-all text-fg">
-							{secret}
-						</code>
+				{!skipCode && (
+					<div className="mt-1 flex gap-3">
+						<img src={`data:image/svg+xml,${encodeURIComponent(renderSVG(uri, { border: 2 }))}`} alt="QR code for an authenticator app" width={132} height={132} className="rounded-lg" />
+						<div className="min-w-0 text-muted">
+							Scan this with an authenticator app, or type in the key:
+							<code data-testid="secret" className="mt-1 block font-mono text-xs break-all text-fg">
+								{secret}
+							</code>
+						</div>
 					</div>
-				</div>
+				)}
 				<Code />
 				{message}
 				<button type="submit" className="btn btn-primary mt-1" disabled={busy}>
