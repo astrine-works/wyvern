@@ -124,7 +124,7 @@ export function ConnectAll() {
 									: `Check the fingerprints below, or at least a few of them, with what your provider or the servers show.${known ? ` ${known} of ${fresh} are in your ~/.ssh/known_hosts already.` : ''} From then on, Wyvern refuses to connect if one changes.`}
 							</p>
 						)}
-						<div className="flex items-center gap-2">
+						<div className="flex flex-wrap items-center gap-2">
 							<button type="submit" className="btn btn-primary" disabled={!targets.length || busy.size > 0}>
 								{fresh ? `Trust and connect ${plural(targets.length, 'server')}` : `Connect ${plural(targets.length, 'server')}`}
 							</button>
