@@ -111,7 +111,7 @@ test('a 400 MB transfer streams both ways without filling memory', async () => {
 	global.gc?.();
 	const start = process.memoryUsage().rss;
 	let peak = 0;
-	const timer = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), 50);
+	const timer = setInterval(() => (peak = Math.max(peak, process.memoryUsage().rss)), 50).unref();
 	assert.equal(await upload('/home/nopw/large.bin', size, chunk), 200);
 	assert.equal(debian.exec('sha256sum /home/nopw/large.bin').split(' ')[0], want);
 	const res = await panel.fetch('GET', `/api/servers/${id}/download?path=/home/nopw/large.bin`);

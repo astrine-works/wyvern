@@ -26,6 +26,9 @@ export async function until<T>(what: string, fn: () => Promise<T | false | null 
 	}
 }
 
+/** For afterEach: what to call the picture of a test that failed, or null if it passed. Artifacts allow no colons. */
+export const failure = (t: { name: string }) => ('passed' in t && t.passed === false ? `failed-${t.name.replace(/\W+/g, '-')}` : null);
+
 export class ApiFailure extends Error {
 	readonly status: number;
 	readonly code: string;

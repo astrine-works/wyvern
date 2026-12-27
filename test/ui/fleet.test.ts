@@ -4,12 +4,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { after, before, test } from 'node:test';
+import { after, afterEach, before, test } from 'node:test';
 import { type Browser, chromium, type Page } from 'playwright';
-import { Target, TestPanel, until } from '../harness.ts';
+import { failure, Target, TestPanel, until } from '../harness.ts';
 
 const MANY = 75;
 const ODD = [10, 20]; // these have another user, with another password
+// published here like the port of every other target: not every machine can reach a container by its own address
+const FIRST = 12_000 + Math.floor(Math.random() * 7_000);
 const out = 'test/ui/out';
 const panel = new TestPanel();
 let fleet: Target;
@@ -25,7 +27,7 @@ before(async () => {
 	execFileSync('node', ['scripts/build.mjs'], { stdio: 'ignore' });
 	await panel.start();
 	await panel.setup();
-	fleet = new Target('fleet', 'fleet', ['--memory=1500m', '--memory-swap=1500m', '--pids-limit=2000', '-e', `SERVERS=${MANY}`]);
+	fleet = new Target('fleet', 'fleet', ['--memory=1500m', '--memory-swap=1500m', '--pids-limit=2000', '-p', `127.0.0.1:${FIRST}-${FIRST + MANY - 1}:2001-${2000 + MANY}`, '-e', `SERVERS=${MANY}`]);
 	await until('75 servers to listen', () => Number(fleet.exec('ps | grep -c "[s]shd -p" || true')) === MANY, 60_000);
 	browser = await chromium.launch();
 	const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -41,9 +43,13 @@ after(async () => {
 	await panel.close();
 	fleet?.stop();
 });
+afterEach(async (t) => {
+	const name = failure(t);
+	if (name) await shot(name);
+});
 
 test('paste a list, check the keys, connect them all', async () => {
-	const list = Array.from({ length: MANY }, (_, i) => `node-${i + 1} ${ODD.includes(i + 1) ? 'other@' : ''}${fleet.ip}:${2001 + i} #${i < 50 ? 'web' : 'db'}`);
+	const list = Array.from({ length: MANY }, (_, i) => `node-${i + 1} ${ODD.includes(i + 1) ? 'other@' : ''}127.0.0.1:${FIRST + i} #${i < 50 ? 'web' : 'db'}`);
 	await page.getByRole('button', { name: 'Many' }).click();
 	await page.getByLabel('Servers', { exact: true }).fill(`${list.join('\n')}\nwhat is this:line`);
 	await page.getByText(`Found ${MANY} new servers`).waitFor();
@@ -154,6 +160,7 @@ test('all of them go away at once: few messages, and they come back alone', asyn
 		req.on('data', (d) => (text += d)).on('end', () => (messages.push(JSON.parse(text)), res.end()));
 	});
 	await new Promise<void>((r) => hook.listen(0, '127.0.0.1', r));
+	hook.unref(); // or a failure below keeps the process alive for good
 	const active = () => panel.running.panel.alerts.active();
 	// the container sees the disk of the machine that runs the tests, which may well be full
 	for (const r of await panel.get<{ id: number; kind: string }[]>('/alerts/rules')) await panel.delete(`/alerts/rules/${r.id}`);

@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { after, before, test } from 'node:test';
+import { after, afterEach, before, test } from 'node:test';
 import { type Browser, chromium, type Page } from 'playwright';
 import { totp } from '../../src/server/crypto.ts';
 import { FakeGitHub } from '../github.ts';
-import { PASSWORD, sleep, Target, TestPanel, until } from '../harness.ts';
+import { failure, PASSWORD, sleep, Target, TestPanel, until } from '../harness.ts';
 
 const out = 'test/ui/out';
 const panel = new TestPanel();
@@ -38,6 +38,10 @@ after(async () => {
 	debian?.stop();
 });
 const shot = (name: string) => page.screenshot({ path: `${out}/${name}.png` });
+afterEach(async (t) => {
+	const name = failure(t);
+	if (name) await shot(name);
+});
 const secret = { value: '' };
 const terminalText = () => page.locator('.xterm-rows').first().innerText();
 
