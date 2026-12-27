@@ -104,14 +104,16 @@ that rule.
 ## Reach something that is not public
 
 Say a database listens only on the server itself, on port 5432. In the **Network** tab, find port 5432 and
-choose **Tunnel**. Wyvern then opens a port on the machine it runs on that leads there. Nobody else can
-use it, and it closes when Wyvern stops.
+choose **Tunnel**. Wyvern then opens a port on the machine it runs on that leads there. It cannot be reached
+from other machines, and it closes when Wyvern stops.
 
 The same tab can watch HTTPS certificates and [alert you](alerts.md) before they run out.
 
 ## See what was done
 
-**Audit** lists every action: what, when, on which server, and whether it worked. Wyvern does not let
-anyone change or delete these entries.
+**Audit** lists every action: what, when, on which server, and whether it worked. That includes files that
+were opened as root. A script shows up when it has finished, so one that was cut off because Wyvern stopped is missing.
+Wyvern does not let anyone change or delete these entries.
 
-Under **Settings** you can change your password and log out other browsers.
+Under **Settings** you can change your password and log out other browsers. A new password also closes your
+open terminals.

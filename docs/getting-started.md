@@ -74,8 +74,8 @@ A few seconds later the server is **online**, and its charts begin to fill.
 - Press **Ctrl K** and type `logs` or `terminal`. This is the fastest way to get anywhere.
 - Look through [Everyday use](everyday-use.md) to see what each page can do.
 - [Set up alerts](alerts.md), so you hear about problems before others do.
-- Do you like it? Make it [start by itself](configuration.md#start-it-at-boot), so you can close that
-  terminal.
+- Do you like it? [Put it on a server](configuration.md#put-it-on-a-server), so that it always runs and you can
+  close that terminal. What you set up now can move there.
 
 ## Words you will come across
 

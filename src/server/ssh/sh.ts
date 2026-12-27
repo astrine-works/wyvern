@@ -38,11 +38,25 @@ export const inSh = (cmd: Cmd, opts: { locale?: boolean } = {}) =>
 	sh`sh -c ${prelude + (opts.locale ? '' : 'LC_ALL=C; export LC_ALL; ') + cmd}`;
 
 /**
+ * Every account of a server can read the command lines of all others, and scripts often have a
+ * password in them. So a script goes in over stdin, and on to its shell in the environment,
+ * which only the same account and root can read. One that arrives in part must not run at all.
+ */
+const takeInput = (bytes: number) => sh`WYVERN_INPUT=$(head -c ${bytes} <&3; echo .)
+[ "$(printf %s "$WYVERN_INPUT" | wc -c)" -eq ${bytes + 1} ] || { echo 'The connection broke before the script arrived. Nothing was run.' >&2; exit 1; }
+WYVERN_INPUT=${new Cmd('${WYVERN_INPUT%.}')}; export WYVERN_INPUT`;
+/** Runs the script that `untilStdinCloses` took from stdin. */
+export const runInput = sh`sh -c 'eval "unset WYVERN_INPUT
+$WYVERN_INPUT"'`;
+
+/**
  * sshd does not signal a process when its channel closes, so a quiet `journalctl -f` would
  * outlive the browser tab. This runs a command, with no stdin of its own, in its own process
- * group and ends the group when the channel's stdin closes.
+ * group and ends the group when the channel's stdin closes. The first `input` bytes of stdin
+ * are the script for `runInput`.
  */
-export const untilStdinCloses = (cmd: Cmd) => sh`exec 3<&0
+export const untilStdinCloses = (cmd: Cmd, input = 0) => sh`exec 3<&0
+${input ? takeInput(input) : sh``}
 setsid sh -c ${cmd.toString()} </dev/null 3<&- & p=$!
 { cat <&3 >/dev/null; kill -TERM -$p; } >/dev/null 2>&1 & w=$!
 exec 3<&-

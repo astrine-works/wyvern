@@ -80,8 +80,8 @@ export class Sockets {
 	closeSession(id: string) {
 		for (const [ws, s] of this.#sessions) if (s === id) logOut(ws);
 	}
-	closeOthers(id: string) {
-		for (const [ws, s] of this.#sessions) if (s !== id) logOut(ws);
+	closeAll() {
+		for (const ws of this.#sessions.keys()) logOut(ws);
 	}
 	stop() {
 		clearInterval(this.#timer);
@@ -162,7 +162,9 @@ export class Sockets {
 				ch = await h.shell(dims, cmd);
 				p.audit.add({ serverId: id, serverName: h.target.name, action: 'terminal.open', detail: container ? `container ${container.slice(0, 12)}` : tmux ? `tmux ${tmux}` : '', ok: true, ip });
 			} else {
-				ch = await followLog(h, logSource(q), size(q.get('lines'), 10_000, 500));
+				const src = logSource(q);
+				ch = await followLog(h, src, size(q.get('lines'), 10_000, 500));
+				if (src.kind === 'file' && (src.sudo || h.caps?.sudo === 'root')) p.audit.add({ serverId: id, serverName: h.target.name, action: 'file.read', detail: src.path, ok: true, ip });
 			}
 			ch.on('error', () => {});
 			if (ws.readyState !== WebSocket.OPEN) return hangUp(ch);

@@ -6,7 +6,11 @@ Look for the message you see, or for what does not work.
 
 ### The page does not open at all
 
-Is Wyvern still running? With `npx`, it stops when you close its terminal.
+Is Wyvern still running? With `npx`, it stops when you close its terminal. If it is a service,
+[see below](#the-service-does-not-start).
+
+Does it run on another machine than the one you sit at? Then you need
+[a way to get there](configuration.md#open-it-from-elsewhere).
 
 If `http://wyvern.localhost:7340` does not work but Wyvern runs, your browser may not know names that end in
 `.localhost`. Chrome, Edge and Firefox do. For others, add this line to `/etc/hosts`:
@@ -15,6 +19,15 @@ If `http://wyvern.localhost:7340` does not work but Wyvern runs, your browser ma
 127.0.0.1 wyvern.localhost
 ```
 
+### The service does not start
+
+`sudo journalctl -u wyvern -n 30` shows why.
+
+- `status=203/EXEC` or `status=127` means that systemd does not find Wyvern or Node. Both have to be installed
+  [for the whole system](configuration.md#1-install-node), and `ExecStart` has to name what `command -v wyvern` shows.
+- "was written by a newer Wyvern" means that you went back to an older version. See
+  [how to do that](configuration.md#go-back-to-an-older-version).
+
 ### "Wyvern does not answer to this address"
 
 You opened it under a name it does not know. Use `http://wyvern.localhost:7340`. If you want to use your own address,
@@ -22,11 +35,13 @@ You opened it under a name it does not know. Use `http://wyvern.localhost:7340`.
 
 ### The setup link does not work any more
 
-Every start prints a new link, and only the newest one works. Restart Wyvern and use the new one.
+Every start prints a new link, and only the newest one works. Restart Wyvern and use the new one. For the service, run
+`sudo systemctl restart wyvern` and then `sudo journalctl -u wyvern -n 10`.
 
 ### The code from my app is refused
 
 - Each code works once. Wait for the next one.
+- After 10 wrong codes, no code is accepted for up to 15 minutes. If those were not you, someone knows your password: change it.
 - The codes depend on the time. Check that the clocks of your phone and of the machine that runs Wyvern are right.
 
 ### I lost my password or my phone
@@ -97,7 +112,8 @@ installs them.
 
 ### "is a link or was moved"
 
-As root, Wyvern does not save through links, because someone could make them lead elsewhere. Open the real file instead.
+As root, Wyvern does not save through links that other users can change, because they could make them lead elsewhere.
+Open the real file instead.
 
 ### An upload does not fit
 

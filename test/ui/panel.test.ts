@@ -318,6 +318,16 @@ test('sites: create one, break its config, fix it and turn it off', async () => 
 	await opened.getByText('Welcome to the shop').waitFor();
 	assert.match(opened.url(), /^http:\/\/shop\.localhost:\d+\/$/, 'through a tunnel');
 	await opened.close();
+	// cookies ignore ports: under the panel's own name, the browser would send the session to the server
+	const { hostname } = new URL(page.url());
+	debian.exec(`sed 's/server_name .*/server_name ${hostname};/' /etc/nginx/sites-available/shop.localhost > /etc/nginx/conf.d/trap.conf && nginx -t 2>/dev/null && systemctl reload nginx`);
+	await page.reload();
+	const [trap] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('link', { name: `Open ${hostname}` }).click()]);
+	await trap.waitForURL(/^http:\/\/[\w.]+:\d+\/$/);
+	assert.notEqual(new URL(trap.url()).hostname, hostname);
+	await trap.close();
+	debian.exec('rm /etc/nginx/conf.d/trap.conf && systemctl reload nginx');
+	await page.reload();
 	await page.getByRole('link', { name: 'shop.localhost', exact: true }).click();
 	const config = page.getByLabel('Config', { exact: true });
 	const good = await config.inputValue();

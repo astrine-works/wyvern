@@ -6,6 +6,9 @@ and set things up from your browser instead of juggling SSH windows.
 You run it on your own computer or server. It reaches your servers over SSH, so there is nothing to
 install on them.
 
+> **Wyvern is in beta.** It works and is tested, but it is new, and things may still change between versions.
+> Keep [a backup](docs/configuration.md#back-up-and-restore) and another way to log in to your servers.
+
 ![The fleet page: every server with its load, memory and disk, and what needs attention beside it](docs/images/fleet.png)
 
 ## Try it
@@ -19,6 +22,8 @@ npx @astrine-works/wyvern
 It prints a link. Open it, choose a password, and add your first server. The
 [getting started guide](docs/getting-started.md) goes through it step by step and takes about ten
 minutes.
+
+If you like it, [put it on a server](docs/configuration.md#put-it-on-a-server), so that it is always there.
 
 ## What you can do with it
 
@@ -62,7 +67,7 @@ Please read [Security](docs/security.md) before you make it reachable from anywh
 | [Adding servers](docs/adding-servers.md) | SSH keys, jump hosts and root access |
 | [Many servers](docs/many-servers.md) | add and manage dozens at a time |
 | [Websites](docs/sites.md) · [Repos and GitHub](docs/repos.md) · [Alerts](docs/alerts.md) | one page for each |
-| [Running the panel](docs/configuration.md) | start it at boot, open it from elsewhere, back it up |
+| [Running the panel](docs/configuration.md) | put it on a server, open it from elsewhere, update it, back it up |
 | [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) | before and after something goes wrong |
 
 You can also read them on [docs.astrine.works](https://docs.astrine.works/wyvern/).

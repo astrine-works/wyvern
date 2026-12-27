@@ -3,6 +3,9 @@
 Wyvern is a web panel for your Linux servers. It shows how they are doing, and lets you fix, update
 and set things up from your browser. It works over SSH, so there is nothing to install on them.
 
+Wyvern is in **beta**. It works, but things may still change between versions, so
+[keep a backup](configuration.md#back-up-and-restore).
+
 ![The fleet page: every server with its load, memory and disk, and what needs attention beside it](images/fleet.png)
 
 ## Where to start
@@ -25,6 +28,7 @@ once with [Many servers](many-servers.md).
 | put a website online | [Websites](sites.md) |
 | deploy code, or connect GitHub | [Repos and GitHub](repos.md) |
 | get a message when something breaks | [Alerts](alerts.md) |
-| start Wyvern at boot, open it from my phone, or make a backup | [Running the panel](configuration.md) |
+| put Wyvern on a server | [Running the panel](configuration.md#put-it-on-a-server) |
+| open it from my phone, update it, or make a backup | [Running the panel](configuration.md) |
 | know how safe it is, and what to watch out for | [Security](security.md) |
 | find out why something does not work | [Troubleshooting](troubleshooting.md) |

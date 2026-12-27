@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import type { AuditEntry, Listing, PanelEvent, Process, ServerView } from '../../src/shared/api.ts';
 import { ApiFailure, PASSWORD, sleep, Target, TestPanel, until } from '../harness.ts';
@@ -145,4 +146,16 @@ test('adding a server or exporting a key needs a recent password', async () => {
 	await assert.rejects(panel.post('/reauth', { password: 'wrong' }), refused('forbidden'));
 	await panel.post('/reauth', { password: PASSWORD });
 	assert.match((await panel.post<{ key: string }>(`/servers/${id}/export-key`)).key, /OPENSSH PRIVATE KEY/);
+});
+
+test('a new password ends every session and socket, also a copied one of this browser', async () => {
+	const copied = panel.cookie;
+	const ws = await panel.events(() => {});
+	const closed = once(ws, 'close');
+	await panel.post('/password', { password: 'a different long password' });
+	assert.equal((await closed)[0], 4401);
+	assert.notEqual(panel.cookie, copied);
+	assert.ok(Array.isArray(await panel.get('/sessions')));
+	const res = await fetch(`${panel.url}/api/sessions`, { headers: { cookie: copied } });
+	assert.equal(res.status, 401);
 });

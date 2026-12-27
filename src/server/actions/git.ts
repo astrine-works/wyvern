@@ -2,7 +2,7 @@ import type { FoundRepo, Repo, RepoChanges, RepoDetail, RepoView } from '../../s
 import { ApiError, message, toApiError } from '../errors.ts';
 import { parseBranches, parseChanges, parseCommits, parseFound, parseStatus, scrub } from '../parse/git.ts';
 import type { Host, RunOptions } from '../ssh/host.ts';
-import { type Cmd, sh } from '../ssh/sh.ts';
+import { type Cmd, runInput, sh } from '../ssh/sh.ts';
 
 /**
  * Git runs hooks, filters and other programs named in a repo's own config, even for `git status`.
@@ -101,8 +101,9 @@ const MAX_DIFF = 400_000;
 export async function repoChanges(h: Host, path: string): Promise<RepoChanges> {
 	const { git } = await open(h, path);
 	const [files, diff, name, email] = await Promise.all([
-		git(sh`git status --porcelain=v1 -z --untracked-files=all | head -c 300000`),
-		git(sh`git diff HEAD --no-ext-diff --no-textconv --no-color 2>/dev/null | head -c ${MAX_DIFF}`),
+		// the limits again for the panel, since a hostile server need not keep to its own
+		git(sh`git status --porcelain=v1 -z --untracked-files=all | head -c 300000`, { max: 2 * MAX_DIFF }),
+		git(sh`git diff HEAD --no-ext-diff --no-textconv --no-color 2>/dev/null | head -c ${MAX_DIFF}`, { max: 2 * MAX_DIFF }),
 		git(sh`git config user.name || true`),
 		git(sh`git config user.email || true`),
 	]);
@@ -168,17 +169,18 @@ git --literal-pathspecs reset --quiet ${list} && git --literal-pathspecs add -A 
 	);
 }
 
-/** Pulls as the owner, then runs the deploy script as the owner or as root. */
-export async function deployCmd(h: Host, repo: Repo): Promise<{ cmd: Cmd; sudo: boolean }> {
+/** Pulls as the owner, then runs the deploy script, which goes in as `input`, as the owner or as root. */
+export async function deployCmd(h: Host, repo: Repo): Promise<{ cmd: Cmd; sudo: boolean; input: string | undefined }> {
 	const { owner, sudo } = await access(h, repo.path);
 	const a = { owner, sudo: sudo || repo.deploySudo };
 	// git names the remote when it fails, with the password if there is one in it
 	const pull = as(a, quiet(sh`o=$(git pull --ff-only 2>&1); c=$?; printf '%s\n' "$o" | sed 's#://[^ ]*@#://#g'; [ $c -eq 0 ]`));
-	const script = sh`sh -c ${repo.deploy}`;
-	const cmd = repo.deploy.trim() ? sh`{ ${pull}
-} && { ${repo.deploySudo ? script : as(a, script)}
+	const input = repo.deploy.trim() ? repo.deploy : undefined;
+	// the hooks of the repo have no business with the script, least of all with one for root
+	const cmd = input ? sh`( unset WYVERN_INPUT; ${pull}
+) && { ${repo.deploySudo ? runInput : as(a, runInput)}
 }` : pull;
-	return { cmd: enter(a, repo.path, cmd), sudo: a.sudo };
+	return { cmd: enter(a, repo.path, cmd), sudo: a.sudo, input };
 }
 
 /** Makes sure the login account can write to `path`, creating it as root where it has to. Returns it without links. */

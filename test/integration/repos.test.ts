@@ -143,8 +143,10 @@ test('deploy pulls and then runs the script as the owner or as root', async () =
 	let t = await deploy(`id -un; pwd; git log -1 --format=%s; echo "it's $((1+1))"`);
 	assert.equal(t.status, 'done', t.output);
 	assert.match(t.output, /nopw\n\/home\/nopw\/code\/app\nTo deploy\nit's 2\n$/);
-	t = await deploy('id -un', true);
-	assert.match(t.output, /root\n$/);
+	debian.as('nopw', `cd ~/other && echo h > h && git add . && git commit -qm Hook && git push -q && printf '#!/bin/sh\\nenv > /tmp/hook-env\\n' > ~/code/app/.git/hooks/post-merge && chmod +x ~/code/app/.git/hooks/post-merge`);
+	t = await deploy('id -un; : t0psecret; ps -eo args | grep -c "t0psecre[t]"', true);
+	assert.match(t.output, /root\n0\n$/);
+	assert.doesNotMatch(debian.exec('cat /tmp/hook-env; rm /tmp/hook-env /home/nopw/code/app/.git/hooks/post-merge'), /t0psecret/, 'a hook does not see a script that runs as root');
 	assert.equal(debian.exec(`find ${app} -user root | wc -l`).trim(), '0', 'the pull itself never runs as root');
 	t = await deploy('echo before; exit 3; echo after');
 	assert.deepEqual([t.status, t.code, /after/.test(t.output)], ['failed', 3, false]);

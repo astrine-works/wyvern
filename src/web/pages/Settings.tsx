@@ -24,11 +24,12 @@ export function SettingsPage() {
 				onSubmit={async (d) => {
 					if (d.get('password') !== d.get('repeat')) throw new Error('The two passwords differ.');
 					await api.post('/password', { password: d.get('password') });
-					toast('Password changed. Other sessions are logged out.');
+					toast('Password changed. Other browsers are logged out.');
 					close();
 					void sessions.reload();
 				}}
 			>
+				<p className="text-muted">Logs out all other browsers and closes your open terminals.</p>
 				<Field label="New password" hint="At least 12 characters.">
 					<PasswordInput name="password" autoComplete="new-password" minLength={12} required autoFocus />
 				</Field>

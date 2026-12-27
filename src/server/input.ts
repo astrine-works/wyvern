@@ -96,7 +96,7 @@ export function cloneUrl(v: string): string {
 	const url = v.trim();
 	// a password would be on a command line that every account of the server can read
 	if (/^(https?|git):.*@/i.test(url)) throw new ApiError('bad-request', 'Leave the name and password out of the URL. For a private repo, use the GitHub tab or an SSH address.');
-	if (!/^((https?|git):\/\/[\w[][^\s@]*|ssh:\/\/([\w.-]+@)?[\w[][^\s@]*|[\w.-]+@\w[\w.-]*:[^\s-][^\s]*)$/.test(url)) throw new ApiError('bad-request', 'Enter a URL such as https://github.com/owner/name or git@github.com:owner/name.git');
+	if (!/^((https?|git):\/\/[\w[][^\s@]*|ssh:\/\/(\w[\w.-]*@)?[\w[][^\s@]*|\w[\w.-]*@\w[\w.-]*:[^\s-][^\s]*)$/.test(url)) throw new ApiError('bad-request', 'Enter a URL such as https://github.com/owner/name or git@github.com:owner/name.git');
 	return url;
 }
 export function repoSlug(owner: string | undefined, name: string | undefined): string {

@@ -32,6 +32,8 @@ const cd = (dir: string, follow: boolean): Cmd =>
  */
 const enter = (dir: string, sudo: boolean): Cmd =>
 	sudo ? sh`${cd(dir, false)}; if [ "$(pwd -P)" != ${dir} ]; then exit ${MOVED}; fi` : cd(dir, true);
+/** Whether only root can put things into the current folder, so that a link in it is root's own. */
+const rootsFolder = sh`case $(stat -c '%u:%A' .) in 0:d????-??-*) true;; *) false;; esac`;
 /** Opens ./name as descriptor 3. As root it must be that very file, not something a link points at. */
 const openFile = (dir: string, name: string, sudo: boolean): Cmd =>
 	sudo ? sh`exec 3< ${`./${name}`}; if [ "$(readlink /proc/self/fd/3)" != ${posix.join(dir, name)} ]; then exit ${MOVED}; fi` : sh`exec 3< ${`./${name}`}`;
@@ -192,6 +194,7 @@ export async function writeText(h: Host, path: string, content: string, base: st
 set -C; cat "$t" > ${`./${name}`}`
 			: sh`if [ ! -f ${`./${name}`} ]; then exit ${CHANGED}; fi
 exec 3< ${`./${name}`}
+${sudo ? sh`[ "$(readlink /proc/self/fd/3)" = ${posix.join(dir, name)} ] || ${rootsFolder} || exit ${MOVED}` : sh``}
 if [ ! -f /proc/self/fd/3 ] || [ "$(sha256sum <&3 | cut -d' ' -f1)" != ${base} ]; then exit ${CHANGED}; fi
 cat "$t" > /proc/self/fd/3`;
 	const cmd = sh`t=$(mktemp) || exit 1

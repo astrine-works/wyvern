@@ -5,8 +5,18 @@ const FIELD = '\x1f';
 
 /** Remotes can carry a password or token, which has no business in a browser or a log. */
 export const cleanRemote = (url: string) => scrub(url).replace(/^(ssh:\/\/[^:/@\s]+):\S*@/i, '$1@');
-/** For text around URLs. A password can hold any character, so everything up to the last @ goes. */
-export const scrub = (text: string) => text.replace(/\b((?:https?|git|ftps?):\/\/)[^\s'"]*@/gi, '$1');
+/**
+ * For text around URLs. A password can hold any character, so everything up to the last @ goes.
+ * Word by word, since the text comes from a server and one expression for all of it would take
+ * hours for a few megabytes of "http://http://".
+ */
+export const scrub = (text: string) =>
+	text.replace(/[^\s'"]+/g, (word) => {
+		const at = word.lastIndexOf('@');
+		const scheme = at < 0 ? null : /\b(?:https?|git|ftps?):\/\//i.exec(word);
+		const start = scheme ? scheme.index + scheme[0].length : 0;
+		return scheme && at >= start ? word.slice(0, start) + word.slice(at + 1) : word;
+	});
 
 /** "owner/name" when the remote is a repo on the given host. */
 export function slugOf(remote: string, host: string): string | null {

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { Auth, Limiter } from '../../src/server/auth.ts';
+import { Auth, Limiter, network } from '../../src/server/auth.ts';
 import { ConfigError, options } from '../../src/server/config.ts';
 import { base32, checkTotp, fromBase32, openVault, totp, Vault } from '../../src/server/crypto.ts';
-import { openDb, Settings } from '../../src/server/db.ts';
+import { backupTo, openDb, Settings } from '../../src/server/db.ts';
 import { clientIp, guard, sameOrigin } from '../../src/server/http/guard.ts';
 import { absolutePath, address, containerId, Input, newServer, source, unitName } from '../../src/server/input.ts';
 import { parseConfig, resolveConfig } from '../../src/server/sshconfig.ts';
@@ -76,6 +76,74 @@ test('setup token, login, code reuse and lockout', async () => {
 	const reset = auth.reset();
 	assert.equal(auth.session(session), null, 'reset logs everyone out');
 	assert.ok(auth.needsSetup && reset);
+	db.close();
+});
+
+test('a master key that lost its mode is made private again, and a backup never replaces a file', () => {
+	const at = mkdtempSync(join(dir, 'mode-'));
+	const db = openDb(at);
+	const settings = new Settings(db);
+	openVault(at, settings, {});
+	chmodSync(join(at, 'master.key'), 0o644);
+	openVault(at, settings, {});
+	assert.equal(statSync(join(at, 'master.key')).mode & 0o777, 0o600);
+	const copy = join(at, 'copy.db');
+	backupTo(db, copy);
+	assert.equal(statSync(copy).mode & 0o777, 0o600);
+	assert.equal(readFileSync(copy).subarray(0, 15).toString(), 'SQLite format 3');
+	writeFileSync(join(at, 'mine'), 'x');
+	assert.throws(() => backupTo(db, join(at, 'mine')), /EEXIST/);
+	assert.equal(readFileSync(join(at, 'mine'), 'utf8'), 'x');
+	db.close();
+});
+
+test('one IPv6 network counts as one client, however its address is written', () => {
+	const same = (a: string, b: string) => assert.equal(network(a), network(b), `${a} ${b}`);
+	const differ = (a: string, b: string) => assert.notEqual(network(a), network(b), `${a} ${b}`);
+	same('2001:db8::1', '2001:db8::2');
+	same('2001:db8::a:1:2:3', '2001:db8::b:1:2:3');
+	same('2001:db8::1', '2001:0DB8:0:0:1:2:3:4');
+	same('2001:db8:1:2::1', '2001:db8:1:2:ffff:ffff:ffff:ffff');
+	same('::ffff:10.0.0.1', '10.0.0.1');
+	same('fe80::1%eth0', 'fe80::2%eth1');
+	differ('2001:db8:0:1::1', '2001:db8::1');
+	differ('10.0.0.1', '10.0.0.2');
+	differ('::ffff:10.0.0.1', '::ffff:10.0.0.2');
+});
+
+test('whoever has the password gets few tries at the code, from however many addresses', async () => {
+	const at = mkdtempSync(join(dir, 'codes-'));
+	const db = openDb(at);
+	const settings = new Settings(db);
+	const auth = new Auth(db, settings, openVault(at, settings, {}));
+	const token = auth.newSetupToken();
+	const { secret } = await auth.beginSetup('1.1.1.1', token);
+	const step = Math.floor(Date.now() / 30_000);
+	const password = 'correct horse battery';
+	await auth.finishSetup('1.1.1.1', 'ua', { token, name: 'owner', password, code: totp(secret, step) });
+	const attempt = (i: number, pw: string, code: string) => auth.login(`10.0.${i}.1`, 'ua', 'owner', pw, code);
+	const guesses = async (from: number, n: number, pw: string) => (await Promise.allSettled(Array.from({ length: n }, (_, i) => attempt(from + i, pw, 'wrong')))).filter((r) => /Too many/.test(String((r as PromiseRejectedResult).reason))).length;
+	assert.equal(await guesses(0, 12, 'not the password'), 0, 'a stranger cannot use them up');
+	assert.ok(await attempt(50, password, totp(secret, step + 1)));
+	assert.equal(await guesses(100, 12, password), 2);
+	await assert.rejects(attempt(200, password, totp(secret, step + 2)), /Too many/);
+	db.close();
+});
+
+test('a new setup link does not show the secret of an old one, and a new password ends every session', async () => {
+	const at = mkdtempSync(join(dir, 'link-'));
+	const db = openDb(at);
+	const settings = new Settings(db);
+	const auth = new Auth(db, settings, openVault(at, settings, {}), true);
+	const leaked = await auth.beginSetup('6.6.6.6', auth.newSetupToken());
+	const token = auth.newSetupToken();
+	const answers = { token, name: 'owner', password: 'correct horse battery', code: '' };
+	await assert.rejects(auth.finishSetup('1.1.1.1', 'ua', answers), /again/, 'the secret of the old link is not used either');
+	assert.notEqual((await auth.beginSetup('1.1.1.1', token)).secret, leaked.secret);
+	const mine = await auth.finishSetup('1.1.1.1', 'ua', answers);
+	const other = await auth.login('1.1.1.1', 'ua', 'owner', answers.password, '');
+	const next = await auth.changePassword('1.1.1.1', 'ua', auth.session(mine)!, 'another long password');
+	assert.deepEqual([auth.session(mine), auth.session(other), auth.session(next)?.user], [null, null, 'owner']);
 	db.close();
 });
 

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 import type { SessionInfo } from '../shared/api.ts';
 import { base32, checkPassword, checkTotp, hashPassword, sameText, sha256, token, type Vault } from './crypto.ts';
 import type { Db, Settings } from './db.ts';
@@ -39,8 +40,17 @@ export class Limiter {
 	}
 }
 
-/** IPv6 clients usually own a whole /64. */
-const network = (ip: string) => (ip.includes(':') && !ip.startsWith('::ffff:') ? ip.split(':').slice(0, 4).join(':') : ip);
+/** IPv6 clients usually own a whole /64. Written out in full, since "::" may stand for part of it. */
+export function network(ip: string): string {
+	const [address] = ip.split('%') as [string];
+	if (isIP(address) !== 6) return ip;
+	const mapped = /^::ffff:([\d.]+)$/i.exec(address)?.[1];
+	if (mapped) return mapped;
+	const [head, tail] = address.split('::').map((s) => s.split(':').filter(Boolean)) as [string[], string[]?];
+	const missing = 8 - head.length - (tail ?? []).reduce((n, g) => n + (g.includes('.') ? 2 : 1), 0);
+	const groups = tail ? [...head, ...Array<string>(missing).fill('0'), ...tail] : head;
+	return groups.slice(0, 4).map((g) => Number.parseInt(g, 16).toString(16)).join(':');
+}
 
 interface UserRow {
 	id: number;
@@ -58,8 +68,10 @@ export class Auth {
 	readonly skipCode: boolean;
 	readonly #perIp = new Limiter(8);
 	readonly #total = new Limiter(100);
+	/** Codes tried with the right password, from anywhere. Six digits do not hold out against 100 tries every 15 minutes. */
+	readonly #codes = new Limiter(10);
 	/** Setup in progress: the TOTP secret shown to the browser, kept until its first code is confirmed. */
-	#pending: { secret: string } | null = null;
+	#pending: { secret: string; token: string } | null = null;
 
 	constructor(db: Db, settings: Settings, vault: Vault, skipCode = false) {
 		this.#db = db;
@@ -101,15 +113,17 @@ export class Auth {
 	beginSetup(ip: string, t: string): Promise<{ secret: string }> {
 		return this.#limited(ip, async () => {
 			this.#checkSetupToken(t);
-			this.#pending ??= { secret: base32(randomBytes(20)) };
-			return this.#pending;
+			// a new link gets a new secret: whoever opened the old one has seen that
+			const token = sha256(t);
+			if (this.#pending?.token !== token) this.#pending = { secret: base32(randomBytes(20)), token };
+			return { secret: this.#pending.secret };
 		});
 	}
 
 	finishSetup(ip: string, agent: string, input: { token: string; name: string; password: string; code: string }): Promise<string> {
 		return this.#limited(ip, async () => {
 			this.#checkSetupToken(input.token);
-			if (!this.#pending) throw new ApiError('bad-request', 'Open the setup link again.');
+			if (this.#pending?.token !== sha256(input.token)) throw new ApiError('bad-request', 'Open the setup link again.');
 			const { secret } = this.#pending;
 			const step = this.skipCode ? 0 : checkTotp(secret, input.code, 0);
 			if (step === null) throw new ApiError('bad-request', 'That code does not match. Check the clock on your phone and on this machine.');
@@ -128,15 +142,15 @@ export class Auth {
 		return this.#limited(ip, async () => {
 			const user = this.#owner;
 			if (!user) throw new ApiError('forbidden', 'Wyvern is not set up yet.');
-			const good = await checkPassword(password, user.password);
+			const good = (await checkPassword(password, user.password)) && sameText(name.toLowerCase(), user.name.toLowerCase());
+			if (good && !this.skipCode) this.#codes.take('all');
 			const step = this.skipCode ? user.totp_step : checkTotp(this.#vault.open(user.totp, 'totp'), code, user.totp_step);
 			// one message for every cause, so a guess reveals nothing
-			if (!good || step === null || !sameText(name.toLowerCase(), user.name.toLowerCase())) {
-				throw new ApiError('forbidden', 'Wrong name, password or code. A code works only once.');
-			}
+			if (!good || step === null) throw new ApiError('forbidden', 'Wrong name, password or code. A code works only once.');
 			if (!this.skipCode) {
 				const used = this.#db.prepare('UPDATE users SET totp_step = ? WHERE id = ? AND totp_step < ?').run(step, user.id, step);
 				if (!used.changes) throw new ApiError('forbidden', 'Wrong name, password or code. A code works only once.');
+				this.#codes.clear('all');
 			}
 			return this.#open(user.id, ip, agent);
 		});
@@ -174,10 +188,12 @@ export class Auth {
 		});
 	}
 
-	async changePassword(session: Session, password: string) {
+	/** Ends every session, also this one: its cookie may be what was stolen. Returns the token of a new one. */
+	async changePassword(ip: string, agent: string, session: Session, password: string): Promise<string> {
 		const hash = await hashPassword(password);
 		this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash, session.userId);
-		this.#db.prepare('DELETE FROM sessions WHERE id <> ?').run(session.id);
+		this.#db.prepare('DELETE FROM sessions').run();
+		return this.#open(session.userId, ip, agent);
 	}
 
 	sessions(current: Session): SessionInfo[] {

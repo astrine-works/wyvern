@@ -236,6 +236,19 @@ test('Caddy: set up a folder, and undo what it cannot load', async () => {
 	assert.equal(web.exec('find /var/lib/caddy /var/log/caddy -user root 2>/dev/null | wc -l').trim(), '0', 'nothing in the way of the service');
 });
 
+test('Caddy: an environment that another account made up does nothing as root', async () => {
+	web.exec(`systemctl stop caddy; printf '#!/bin/sh\\nid -un >> /tmp/pwned\\n' > /srv/evil; chmod 755 /srv/evil; printf ':8090 {\\n}\\n' > /tmp/Caddyfile; chmod 644 /tmp/Caddyfile`);
+	// what a process hands to the next as its environment need not look like NAME=value
+	const start = `my @a = qw(/usr/bin/caddy run --config /tmp/Caddyfile --adapter caddyfile); my @e = ("HOME=/tmp", "X=\\$(/srv/evil)", "Y='; /srv/evil; '", "/srv/evil"); my ($a, $e) = map { pack("p*", @$_) . pack("J", 0) } \\@a, \\@e; syscall(\`uname -m\` =~ /aarch64/ ? 221 : 59, $a[0], $a, $e);`;
+	web.exec(`cat > /tmp/start.pl <<'E'\n${start}\nE\nnohup perl /tmp/start.pl >/dev/null 2>&1 &`, 'plain');
+	await until('the fake', () => web.exec('pgrep -x -u plain caddy || true').trim());
+	assert.match(web.exec('tr "\\0" "\\n" < /proc/$(pgrep -x caddy)/environ'), /^\/srv\/evil$/m);
+	assert.equal(web.exec("stat -c '%U:%G %a' /etc/caddy/Caddyfile").trim(), 'root:caddy 640');
+	await assert.rejects(post('/test', { server: 'caddy' }), /permission denied/, 'it has only the rights of that account');
+	assert.equal(web.exec('cat /tmp/pwned 2>/dev/null || echo no').trim(), 'no');
+	web.exec('pkill -x caddy; systemctl start caddy');
+});
+
 test('Apache: a proxy turns on the modules it needs', async () => {
 	await create('apache', 'ap.test', 'proxy', '9000');
 	assert.match(web.exec('apache2ctl -S 2>&1'), /ap\.test/);

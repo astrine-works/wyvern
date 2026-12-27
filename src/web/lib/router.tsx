@@ -9,6 +9,12 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
 	history[opts.replace ? 'replaceState' : 'pushState'](null, '', to);
 	notify();
 }
+/**
+ * Cookies ignore ports. A tunnel that is opened under the panel's own name would be sent the
+ * session, and with it a server would control all others. So it gets another name of this machine.
+ */
+export const notOurs = (host: string) => (host !== location.hostname ? host : host === '127.0.0.1' ? 'localhost' : '127.0.0.1');
+
 export function useLocation(): URL {
 	const href = useSyncExternalStore(
 		(l) => {

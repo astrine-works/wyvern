@@ -3,12 +3,25 @@ import { sh } from '../ssh/sh.ts';
 
 export const accountsCmd = sh`echo @passwd; getent passwd 2>/dev/null || cat /etc/passwd; echo @group; getent group 2>/dev/null || cat /etc/group`;
 
+const MAX_ACCOUNTS = 5_000;
+const MAX_GROUPS = 200;
+
+/** Limited, since every account times every group is more than the panel's memory if a server makes them up. */
 export function parseAccounts(passwd: string, group: string): Account[] {
-	const groups = group.split('\n').flatMap((l) => {
+	const byMember = new Map<string, string[]>();
+	const byGid = new Map<number, string[]>();
+	const add = <K>(to: Map<K, string[]>, key: K, name: string) => {
+		const held = to.get(key);
+		if (!held) to.set(key, [name]);
+		else if (held.length < MAX_GROUPS) held.push(name);
+	};
+	for (const l of group.split('\n')) {
 		const [name, , gid, members] = l.split(':');
-		return name && gid ? [{ name, gid: Number(gid), members: (members ?? '').split(',') }] : [];
-	});
-	return passwd.split('\n').flatMap((l) => {
+		if (!name || !gid) continue;
+		add(byGid, Number(gid), name);
+		for (const m of (members ?? '').split(',')) add(byMember, m, name);
+	}
+	return passwd.split('\n', MAX_ACCOUNTS).flatMap((l) => {
 		const f = l.split(':');
 		if (f.length < 7) return [];
 		const [name, , uid, gid, gecos, home, shell] = f as [string, string, string, string, string, string, string];
@@ -20,7 +33,7 @@ export function parseAccounts(passwd: string, group: string): Account[] {
 				gecos: gecos.slice(0, 200).replace(/,+$/, ''),
 				home,
 				shell,
-				groups: groups.filter((g) => g.gid === Number(gid) || g.members.includes(name)).map((g) => g.name),
+				groups: [...new Set([...(byGid.get(Number(gid)) ?? []), ...(byMember.get(name) ?? [])])],
 			},
 		];
 	});

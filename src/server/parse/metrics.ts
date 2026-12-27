@@ -41,9 +41,11 @@ export function parseDf(text: string): Disk[] {
 		const device = f.slice(0, at - 3).join(' ');
 		const mount = f.slice(at + 1).join(' ');
 		if (mount !== '/' && (pseudo.test(device) || /^\/etc\/(hosts|hostname|resolv\.conf)$/.test(mount) || mount.startsWith('/boot/efi'))) continue;
-		if (!(total > 0) || !(used >= 0) || seen.has(device)) continue;
+		const pct = Number.parseInt(f[at]!, 10);
+		// enough digits make a number infinite, which no JSON can carry
+		if (!(total > 0) || !(used >= 0) || !Number.isFinite(total * 1024) || !Number.isFinite(used * 1024) || pct > 100 || seen.has(device)) continue;
 		seen.add(device);
-		disks.push({ device, mount, total: total * 1024, used: used * 1024, pct: Number.parseInt(f[at]!, 10) });
+		disks.push({ device, mount, total: total * 1024, used: used * 1024, pct });
 		if (disks.length === MAX_DISKS) break;
 	}
 	return disks;
@@ -62,6 +64,7 @@ export function parseSample(text: string, ts: number, rtt: number, prev: Counter
 	const available = mem.get('MemAvailable') ?? (mem.get('MemFree') ?? 0) + (mem.get('Buffers') ?? 0) + (mem.get('Cached') ?? 0);
 	const memUsed = memTotal - available;
 	const swapTotal = mem.get('SwapTotal') ?? 0;
+	const swapUsed = swapTotal - (mem.get('SwapFree') ?? 0);
 
 	let rx = 0;
 	let tx = 0;
@@ -77,7 +80,7 @@ export function parseSample(text: string, ts: number, rtt: number, prev: Counter
 	const load = s.load.trim().split(' ').slice(0, 3).map(Number) as [number, number, number];
 	const uptime = Number(s.up.split(' ')[0]);
 	// NaN would reach the database and the browser, and neither expects it
-	if (load.length !== 3 || ![...load, uptime, total, idle, memTotal, memUsed, rx, tx].every(Number.isFinite)) return null;
+	if (load.length !== 3 || ![...load, uptime, total, idle, memTotal, memUsed, swapTotal, swapUsed, rx, tx].every(Number.isFinite)) return null;
 	const counters = { ts, total, idle, rx, tx };
 	const dt = prev ? (ts - prev.ts) / 1000 : 0;
 	const ticks = prev ? total - prev.total : 0;
@@ -92,7 +95,7 @@ export function parseSample(text: string, ts: number, rtt: number, prev: Counter
 			memUsed,
 			memTotal,
 			swapTotal,
-			swapUsed: swapTotal - (mem.get('SwapFree') ?? 0),
+			swapUsed,
 			disk: disks.reduce((a, d) => Math.max(a, d.pct), 0),
 			disks,
 			load,

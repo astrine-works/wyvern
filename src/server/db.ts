@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -105,14 +105,20 @@ export const dbPath = (dir: string) => join(dir, 'wyvern.db');
 
 /** A consistent copy, safe while the panel is running. */
 export function backupTo(db: Db, file: string) {
-	db.prepare('VACUUM INTO ?').run(file);
-	chmodSync(file, 0o600);
+	closeSync(openSync(file, 'wx', 0o600)); // private before anything is in it
+	try {
+		db.prepare('VACUUM INTO ?').run(file);
+	} catch (e) {
+		rmSync(file);
+		throw e;
+	}
 }
 
 export function openDb(dir: string): Db {
 	const file = dbPath(dir);
-	const db = new DatabaseSync(file, { timeout: 5000 });
+	closeSync(openSync(file, 'a', 0o600)); // SQLite would create it readable for everyone
 	chmodSync(file, 0o600);
+	const db = new DatabaseSync(file, { timeout: 5000 });
 	db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;');
 
 	const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;

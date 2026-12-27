@@ -1,6 +1,6 @@
 {
 	"name": "@astrine-works/wyvern",
-	"version": "1.0.0",
+	"version": "0.1.0",
 	"description": "A self-hosted web panel for running your Linux servers over SSH.",
 	"type": "module",
 	"license": "MIT",

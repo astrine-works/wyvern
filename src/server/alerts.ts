@@ -219,9 +219,11 @@ export class Alerts {
 
 async function deliver(kind: keyof Channels, url: string, text: string, alerts: Alert[], resolved: boolean) {
 	const json = { 'content-type': 'application/json' };
+	// a server chooses the names of its units and disks, which Discord would turn into links and formatting
+	const plain = text.replace(/[\\*_~`|[\]<>#]/g, '\\$&').replaceAll('://', ':\u200b//');
 	const init: RequestInit =
 		kind === 'discord'
-			? { headers: json, body: JSON.stringify({ content: text, allowed_mentions: { parse: [] } }) }
+			? { headers: json, body: JSON.stringify({ content: plain.slice(0, 2000), allowed_mentions: { parse: [] } }) }
 			: kind === 'ntfy'
 				? { headers: { title: 'Wyvern', priority: !resolved && alerts.some((a) => a.severity === 'crit') ? 'high' : 'default' }, body: text }
 				: { headers: json, body: JSON.stringify({ text, resolved, alerts: alerts.map(({ dismissed: _, ...a }) => a) }) };

@@ -160,7 +160,8 @@ export function caddyFacts(text: string): SiteFacts {
 const plain = (address: string) => /^http:\/\/|^[^/]*:80$|^:\d+$/.test(address);
 /** The main config can move the ports of every site that does not name its own. */
 export function caddyPort(main: string, address: string): number | null {
-	const found = new RegExp(`^\\s*${plain(address) ? 'http' : 'https'}_port\\s+(\\d+)`, 'm').exec(main)?.[1];
+	// spaces only: \s takes newlines too, and would start over at each of many empty lines
+	const found = new RegExp(`^[ \\t]*${plain(address) ? 'http' : 'https'}_port[ \\t]+(\\d+)`, 'm').exec(main)?.[1];
 	return found && !/:\d+$/.test(address) ? unusual(found, !plain(address)) : null;
 }
 export const caddyImports = (text: string) => text.split('\n').flatMap((l) => /^import\s+(\S*[*/]\S*)/.exec(l.trim())?.[1] ?? []);

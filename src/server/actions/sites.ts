@@ -171,14 +171,27 @@ else for p in $(pgrep -x ${baseName(w.bin)}); do
 [ "$(readlink "/proc/$p/ns/mnt")" = "$(readlink /proc/self/ns/mnt)" ] && [ "$(readlink -f "/proc/$p/exe")" = ${w.bin} ] && { m=$p; break; }
 done; fi
 [ "$m" != 0 ] || m=`;
+/** Turns an environment, with NUL and newline swapped for newline and \x01, into export lines. Bash refuses to set the names left out. */
+const toExports = [...['UID', 'EUID', 'PPID', 'SHELLOPTS', 'BASHOPTS', 'BASH_VERSINFO'].map((n) => `/^${n}=/d`), String.raw`s/'/'\\''/g`, String.raw`s/^\([A-Za-z_][A-Za-z0-9_]*\)=\(.*\)$/export \1='\2'/p`].join('\n');
 /**
  * Runs Caddy with the environment of the one that is running, since a Caddyfile may use its
  * variables, and a missing one silently becomes nothing. In some containers not even root may read
  * it. That does no harm if the service has no variables of its own. Needs $m and $s.
+ *
+ * A process can write anything into its environment, and any account can start a Caddy. So what
+ * comes from there is only used with the rights of the account that the process runs as. The
+ * owner of its folder in /proc does not tell, since a process can make that root. It travels
+ * over a pipe because it holds secrets and everyone can read command lines.
  */
 function caddyCmd(w: Web, args: string[]): Cmd {
 	const run = [w.bin, ...args, '--config', w.config, '--adapter', 'caddyfile'];
-	return sh`if [ -n "$m" ] && cat "/proc/$m/environ" >/dev/null 2>&1; then xargs -0 sh -c 'exec env -i "$@" '${sh`${run}`.toString()} sh < "/proc/$m/environ"
+	const load = sh`exec env -i "PATH=$PATH" sh -c 'eval "$(cat)"; exec "$@"' sh ${run}`;
+	return sh`if [ -n "$m" ] && cat "/proc/$m/environ" >/dev/null 2>&1; then
+u=$(sed -n 's/^Uid:[^0-9]*\([0-9]*\).*/\1/p' "/proc/$m/status"); o=$(getent passwd "$u")
+tr '\000\n' '\n\001' < "/proc/$m/environ" | sed -n ${toExports} | tr '\001' '\n' | if [ "$u" = 0 ]; then ( ${load} )
+elif [ -z "$u" ] || [ -z "$o" ]; then echo 'Caddy runs as an account that this system does not know. Make this change in the terminal.'; false
+elif setpriv --help 2>&1 | grep -q -e --init-groups; then setpriv --reuid "$u" --regid "$(echo "$o" | cut -d: -f4)" --init-groups sh -c ${load.toString()}
+else su -s /bin/sh -c ${load.toString()} "$(echo "$o" | cut -d: -f1)"; fi
 elif [ -n "$s" ] && [ -n "$(systemctl show -p Environment -p EnvironmentFiles --value ${w.unit})" ]; then echo 'This system does not let Wyvern read the environment variables of Caddy, and the config may need them. Make this change in the terminal.'; false
 else ${run}; fi`;
 }
@@ -244,27 +257,30 @@ function aside(w: Web, path: string): string {
 
 function hide(w: Web, path: string): Step {
 	const kept = aside(w, path);
-	return { change: sh`mv -- ${path} ${kept}`, undo: sh`{ [ ! -e ${kept} ] && [ ! -L ${kept} ]; } || mv -f -- ${kept} ${path}`, done: sh`rm -f -- ${kept}` };
+	return { change: sh`mv -T -- ${path} ${kept}`, undo: sh`{ [ ! -e ${kept} ] && [ ! -L ${kept} ]; } || mv -T -f -- ${kept} ${path}`, done: sh`rm -f -- ${kept}` };
 }
-const rename = (from: string, to: string): Step => ({ check: absent(to), change: sh`mv -- ${from} ${to}`, undo: sh`[ -e ${from} ] || mv -- ${to} ${from}` });
-const link = (target: string, path: string): Step => ({ check: absent(path), change: sh`ln -s -- ${target} ${path}`, undo: sh`rm -f -- ${path}` });
+const rename = (from: string, to: string): Step => ({ check: absent(to), change: sh`mv -T -- ${from} ${to}`, undo: sh`[ -e ${from} ] || mv -T -- ${to} ${from}` });
+const link = (target: string, path: string): Step => ({ check: absent(path), change: sh`ln -s -T -- ${target} ${path}`, undo: sh`rm -f -- ${path}` });
 /** A hard link puts the file there whole or not at all, and never over another one. */
 function add(w: Web, path: string): Step {
 	const draft = aside(w, path);
 	return {
 		check: absent(path),
-		change: sh`cat "$t/new" > ${draft} && ln -- ${draft} ${path}`,
+		change: sh`cat "$t/new" > ${draft} && ln -T -- ${draft} ${path}`,
 		undo: sh`{ [ "$(stat -c %i -- ${draft} 2>/dev/null)" != "$(stat -c %i -- ${path} 2>/dev/null)" ] || rm -f -- ${path}; } && rm -f -- ${draft}`,
 		done: sh`rm -f -- ${draft}`,
 	};
 }
-/** `real` has no links in its path. Its owner and mode stay. */
+/**
+ * `real` has no links in its path. Its owner and mode stay. The folder may belong to someone else,
+ * who could put a link in the place of the draft, so the draft is complete before it goes there.
+ */
 function overwrite(w: Web, real: string, hash: string): Step {
 	const [draft, kept] = [aside(w, real), aside(w, real)];
 	return {
 		check: sh`{ [ "$(sha256sum < ${real} | cut -d' ' -f1)" = ${hash} ] || { echo 'Someone changed this file in the meantime. Open it again to see their version.' >&2; false; }; }`,
-		change: sh`cp -p -- ${real} ${draft} && cat "$t/new" > ${draft} && { ln -- ${real} ${kept} 2>/dev/null || cp -p -- ${real} ${kept}; } && mv -f -- ${draft} ${real}`,
-		undo: sh`rm -f -- ${draft} && { [ ! -e ${kept} ] || mv -f -- ${kept} ${real}; } && rm -f -- ${kept}`,
+		change: sh`cp -p -- ${real} "$t/draft" && cat "$t/new" > "$t/draft" && cp -p -- "$t/draft" ${draft} && { ln -T -- ${real} ${kept} 2>/dev/null || cp -p -- ${real} ${kept}; } && mv -T -f -- ${draft} ${real}`,
+		undo: sh`rm -f -- ${draft} && { [ ! -e ${kept} ] || mv -T -f -- ${kept} ${real}; } && rm -f -- ${kept}`,
 		done: sh`rm -f -- ${kept}`,
 	};
 }

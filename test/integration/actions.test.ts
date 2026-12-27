@@ -186,8 +186,9 @@ test('fleet run: by tag, live output, exit codes, sudo per host, cancel', async 
 	assert.ok(out.join('').includes("it's pw"));
 	const root = await finish(await panel.post<Run>('/runs', { serverIds: all, script: 'whoami', sudo: true }));
 	assert.deepEqual(root.targets.map((t) => [t.output, t.status]), [['root\n', 'done'], ['', 'needs-sudo'], ['', 'failed']]);
-	const long = await panel.post<Run>('/runs', { serverIds: [ids.nopw], script: 'sleep 7203; echo no', sudo: false });
+	const long = await panel.post<Run>('/runs', { serverIds: [ids.nopw], script: 'TOKEN=t0psecret; sleep 7203; echo no', sudo: false });
 	await until('it to start', () => debian.exec('ps -eo args').includes('sleep 7203'));
+	assert.ok(!debian.exec('ps -eo args', 'plain').includes('t0psecret'), 'other accounts cannot read the script');
 	await panel.post(`/runs/${long.id}/cancel`);
 	assert.equal((await finish(long)).targets[0]!.status, 'cancelled');
 	await until('the script to end', () => !debian.exec('ps -eo args').includes('sleep 7203'));

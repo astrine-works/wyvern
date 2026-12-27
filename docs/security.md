@@ -24,6 +24,7 @@ protect you, and what it cannot do.
 | A server password you use once | used for one login, then forgotten |
 | Your `sudo` password | kept in memory for five minutes, or until a run on many servers is through. Never written down |
 | Your GitHub login | stored encrypted. Servers never see it |
+| Scripts you run or deploy | sent so that other users of the server cannot read them. The audit log keeps them, so put no passwords in them |
 
 If you enter one `sudo` password for many servers, each of those servers gets to see it. Do not do that if you do
 not trust one of them.
@@ -34,6 +35,7 @@ not trust one of them.
 |---|---|
 | Someone opens your new panel before you | setup needs a link that only the console shows, and it works once |
 | Someone guesses or steals your password | they also need a code from your phone, and have few attempts |
+| Someone copied your login from the browser | changing your password ends every session, also a copied one |
 | Someone finds your browser open | adding servers, exporting keys and accepting a changed fingerprint need the password again |
 | Another website tries to use your login | requests only count if they come from the panel's own page |
 | Someone pretends to be your server | Wyvern compares the fingerprint each time, and stops if it is different |
@@ -53,6 +55,8 @@ Wyvern also never repeats a login that was refused, so tools such as fail2ban do
 - **A forged audit log.** Nobody can change it through Wyvern. Someone with access to the database file could.
 - **Being kept out.** If someone keeps trying to log in from many addresses, you may have to wait 15 minutes
   yourself.
+- **Tunnels on a shared machine.** Every program and user on the machine that runs Wyvern can use a tunnel while
+  it is open.
 
 ## I lost my password or my phone
 

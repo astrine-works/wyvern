@@ -19,6 +19,8 @@ interface Job {
 	sudo: boolean;
 	hosts: Host[];
 	cmd: (h: Host) => Cmd;
+	/** A script for `runInput`, kept off the command line. */
+	input?: string | undefined;
 	/** Leave the locale as the user has it on the server. */
 	locale: boolean;
 	finished?: (h: Host, target: RunTarget) => void;
@@ -90,8 +92,10 @@ export class Runs {
 			}
 			t.status = 'running';
 			this.#tell(run, t);
-			const ch = await h.spawn(untilStdinCloses(job.cmd(h)), { sudo: job.sudo, locale: job.locale });
+			const input = Buffer.from(job.input ?? '');
+			const ch = await h.spawn(untilStdinCloses(job.cmd(h), input.length), { sudo: job.sudo, locale: job.locale });
 			entry.channels.set(h.id, ch);
+			if (input.length) ch.write(input);
 			if (entry.cancelled) hangUp(ch);
 			const decoder = new StringDecoder('utf8');
 			const add = (d: Buffer) => {

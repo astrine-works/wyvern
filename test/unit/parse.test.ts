@@ -17,6 +17,23 @@ const systemd = all.filter((d) => d !== 'alpine');
 const pkg = { debian: 'apt', ubuntu: 'apt', fedora: 'dnf', arch: 'pacman', alpine: 'apk' } as const;
 const fixture = (distro: string, name: string) => readFileSync(new URL(`../fixtures/${distro}/${name}.txt`, import.meta.url), 'utf8');
 
+test('numbers and answers that no real server gives are left out', () => {
+	const huge = '9'.repeat(400);
+	assert.deepEqual(parseDf(`/dev/a ${huge} 1 1 5% /a\n/dev/b 9 ${huge} 1 5% /b\n/dev/c 9 1 1 ${huge}% /c\n/dev/d 9 1 8 5% /d`).map((x) => x.mount), ['/d']);
+	const text = fixture('debian', 'sample').replace(/@end\n$/, '');
+	assert.ok(parseSample(text, 1000, 5, null));
+	assert.equal(parseSample(text.replace(/SwapTotal: *\d+/, `SwapTotal: ${huge}`), 1000, 5, null), null);
+	const c = parseProbe(`hostname=${'x'.repeat(10_000)}\ncpus=${huge}\nsudo=maybe\npkg=constructor\ndocker=sudo\ninit=toString\nkernel=6.1`);
+	assert.deepEqual([c.hostname, c.cpus, c.sudo, c.pkg, c.docker, c.init, c.kernel], ['', 1, 'none', null, null, 'other', '6.1']);
+});
+
+test('made-up accounts and groups cannot use up the memory, real ones are complete', () => {
+	const many = parseAccounts('a:x:1:1:g:h:s\n'.repeat(20_000), Array.from({ length: 30_000 }, (_, i) => `g${i}:x:1:a\n`).join(''));
+	assert.ok(many.length <= 5000 && many.every((a) => a.groups.length <= 400));
+	const [me] = parseAccounts('me:x:7:7:Me:/h:/sh', 'me:x:7:\nadm:x:4:you,me\nsudo:x:27:me\nother:x:8:you');
+	assert.deepEqual(me!.groups, ['me', 'adm', 'sudo']);
+});
+
 for (const d of all) {
 	test(`${d}: probe`, () => {
 		const c = parseProbe(fixture(d, 'probe'));

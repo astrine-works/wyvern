@@ -96,6 +96,12 @@ test('what a new site is made of cannot leave its place in the config', () => {
 	}
 });
 
+test('a main config of empty lines does not stall the panel', () => {
+	const start = performance.now();
+	assert.equal(caddyPort('\n'.repeat(200_000), 'a.test'), null);
+	assert.ok(performance.now() - start < 200);
+});
+
 test('ports that a link has to name', () => {
 	const nginx = (listen: string) => nginxFacts(`server { ${listen} server_name a.test; }`).port;
 	assert.deepEqual(['listen 80;', 'listen [::]:80;', 'listen 8080;', 'listen 127.0.0.1:81 default_server;', 'listen 80; listen 8443 ssl;', 'listen 443 ssl;', 'listen unix:/x.sock;', ''].map(nginx), [null, null, 8080, 81, 8443, null, null, null]);

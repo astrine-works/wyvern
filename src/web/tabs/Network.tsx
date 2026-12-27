@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import type { CertStatus, Listener, ServerView, Tunnel } from '../../shared/api.ts';
 import { api, attempt, useLoad } from '../lib/api.ts';
 import { ago, plural, shortDate } from '../lib/format.ts';
+import { notOurs } from '../lib/router.tsx';
 import { useStore } from '../lib/store.ts';
 import { DialogForm, Field, prompt, showDialog, toast } from '../ui/dialogs.tsx';
 import { Empty, Loader, Section } from '../ui/ui.tsx';
@@ -103,8 +104,8 @@ export function Network({ server: s }: { server: ServerView }) {
 							{tunnels.map((t) => (
 								<li key={t.id} className="flex items-center gap-2 px-3 py-1">
 									<span className="min-w-0 flex-1 truncate">
-										<a className="link" href={`http://127.0.0.1:${t.localPort}`} target="_blank" rel="noreferrer">
-											127.0.0.1:{t.localPort}
+										<a className="link" href={`http://${notOurs('127.0.0.1')}:${t.localPort}`} target="_blank" rel="noreferrer">
+											{notOurs('127.0.0.1')}:{t.localPort}
 										</a>{' '}
 										<span className="text-muted">
 											to {t.host}:{t.port}

@@ -2,7 +2,7 @@ import { Download, ExternalLink, FolderOpen, Lock, Plus, ShieldCheck, Trash2, X 
 import { useEffect, useState } from 'react';
 import type { Run, ServerView, Site, SiteFile, Tunnel, WebInstall, WebServer } from '../../shared/api.ts';
 import { api, attempt, type Loaded, useLoad } from '../lib/api.ts';
-import { Link, navigate, useLocation } from '../lib/router.tsx';
+import { Link, navigate, notOurs, useLocation } from '../lib/router.tsx';
 import { isUp, ServerSelect, useFirstServer } from '../pages/Repos.tsx';
 import { confirm, DialogForm, Field, showDialog, toast } from '../ui/dialogs.tsx';
 import { RunView } from '../ui/RunView.tsx';
@@ -14,6 +14,7 @@ function linkTo(name: string | undefined, tls: boolean, port: number | null = nu
 	if (!name || /[*~^$()\\{}]/.test(name) || /^[:.]/.test(name)) return null;
 	const url = URL.parse(/^https?:\/\//.test(name) ? name : `${tls ? 'https' : 'http'}://${name}`);
 	if (url && port && !url.port) url.port = String(port);
+	if (url && isLocal(url.hostname)) url.hostname = notOurs(url.hostname);
 	return url;
 }
 

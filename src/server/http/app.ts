@@ -23,14 +23,14 @@ import { Input } from '../input.ts';
 import type { Panel } from '../panel.ts';
 import { cleanRemote } from '../parse/git.ts';
 import { fingerprint, type Host } from '../ssh/host.ts';
-import { Cmd, sh } from '../ssh/sh.ts';
+import { Cmd, runInput, sh } from '../ssh/sh.ts';
 import { configKey, knownHost, readSshConfig } from '../sshconfig.ts';
 import { generateKey, importKey } from '../store.ts';
 import { clientIp, guard, sameOrigin, securityHeaders } from './guard.ts';
 import { serveWeb } from './static.ts';
 import type { Sockets } from './ws.ts';
 
-type Env = { Bindings: HttpBindings; Variables: { ip: string; session: Session } };
+type Env = { Bindings: HttpBindings; Variables: { ip: string; session: Session; allowSlow: () => void } };
 type Ctx = Context<Env>;
 
 export const cookieName = (secure: boolean) => (secure ? '__Host-wyvern' : 'wyvern');
@@ -47,7 +47,13 @@ export function createApp(panel: Panel, sockets: Sockets) {
 	});
 	app.use(async (c, next) => {
 		for (const [k, v] of Object.entries(securityHeaders)) c.header(k, v);
-		guard(c.env.incoming, o);
+		// before anything can refuse the request, or a stranger could keep connections open for free
+		const { incoming } = c.env;
+		const slow = setTimeout(() => incoming.complete || incoming.destroy(), 30_000);
+		const allowSlow = () => clearTimeout(slow);
+		incoming.once('close', allowSlow);
+		c.set('allowSlow', allowSlow);
+		guard(incoming, o);
 		c.set('ip', clientIp(c.env.incoming, o.trustProxy));
 		await next();
 	});
@@ -66,10 +72,10 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		sameOrigin(c.env.incoming);
 		c.header('cache-control', 'no-store');
 		const known = auth.session(getCookie(c, cookie)) !== null;
-		if (known && c.req.path.endsWith('/upload')) return next();
-		const { incoming } = c.env;
-		const slow = setTimeout(() => incoming.complete || incoming.destroy(), 30_000);
-		incoming.once('close', () => clearTimeout(slow));
+		if (known && c.req.path.endsWith('/upload')) {
+			c.get('allowSlow')();
+			return next();
+		}
 		return (known ? owner : strangers)(c, next);
 	});
 
@@ -152,8 +158,10 @@ export function createApp(panel: Panel, sockets: Sockets) {
 	api.post('/password', async (c) => {
 		fresh(c);
 		const password = (await body(c)).text('password', { min: 12, max: 1024, label: 'Password' });
-		await act(c, null, 'password.change', '', () => auth.changePassword(c.get('session'), password));
-		sockets.closeOthers(c.get('session').id);
+		const token = await act(c, null, 'password.change', '', () => auth.changePassword(c.get('ip'), agent(c), c.get('session'), password));
+		sockets.closeAll();
+		engine.forgetSudo();
+		signIn(c, token);
 		return c.json({});
 	});
 	api.get('/sessions', (c) => c.json(auth.sessions(c.get('session'))));
@@ -324,31 +332,42 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		const ids = b.list('ids', 200).map(input.containerId);
 		if (!ids.length) throw new ApiError('bad-request', 'Choose a container first.');
 		const action = b.oneOf('action', input.containerActions);
-		const label = b.has('label') ? b.text('label', { max: 500 }) : ids.map((i) => i.slice(0, 12)).join(' ');
-		await on(c, h, `container.${action}`, label, () => containers.containerAction(h, ids, action));
+		// the label is only what the browser calls them, so the log has the IDs as well
+		const which = `${b.has('label') ? `${b.text('label', { max: 500 })}: ` : ''}${ids.map((i) => i.slice(0, 12)).join(' ')}`;
+		await on(c, h, `container.${action}`, which, () => containers.containerAction(h, ids, action));
 		return c.json({});
 	});
 
 	// ---- files ----
 
 	const pathQuery = (c: Ctx) => input.absolutePath(c.req.query('path'));
-	const sudoQuery = (c: Ctx) => c.req.query('sudo') === '1';
+	/** An account that is root already needs the same care with links as sudo does. */
+	const asRoot = (h: Host, asked: boolean) => asked || h.caps?.sudo === 'root';
+	const sudoQuery = (c: Ctx, h: Host) => asRoot(h, c.req.query('sudo') === '1');
 	api.get('/servers/:id/home', async (c) => c.json({ path: await files.homeDir(host(c)) }));
-	api.get('/servers/:id/files', async (c) => c.json(await files.listDir(host(c), pathQuery(c), sudoQuery(c))));
-	api.get('/servers/:id/file', async (c) => c.json(await files.readText(host(c), pathQuery(c), sudoQuery(c))));
+	api.get('/servers/:id/files', async (c) => {
+		const h = host(c);
+		return c.json(await files.listDir(h, pathQuery(c), sudoQuery(c, h)));
+	});
+	api.get('/servers/:id/file', async (c) => {
+		const h = host(c);
+		const [path, sudo] = [pathQuery(c), sudoQuery(c, h)];
+		const read = () => files.readText(h, path, sudo);
+		return c.json(await (sudo ? on(c, h, 'file.read', path, read) : read()));
+	});
 	api.put('/servers/:id/file', async (c) => {
 		const h = host(c);
 		const b = await body(c);
 		const path = input.absolutePath(b.text('path', { max: 4096 }));
 		const content = b.has('content') ? b.text('content', { min: 0, max: files.MAX_EDIT }) : '';
 		const base = b.has('hash') ? b.text('hash', { max: 64 }) : null;
-		const hash = await on(c, h, base ? 'file.save' : 'file.create', path, () => files.writeText(h, path, content, base, b.bool('sudo')));
+		const hash = await on(c, h, base ? 'file.save' : 'file.create', path, () => files.writeText(h, path, content, base, asRoot(h, b.bool('sudo'))));
 		return c.json({ hash });
 	});
 	api.post('/servers/:id/files/:op{mkdir|rename|chmod|delete}', async (c) => {
 		const h = host(c);
 		const b = await body(c);
-		const sudo = b.bool('sudo');
+		const sudo = asRoot(h, b.bool('sudo'));
 		const path = (key: string) => input.absolutePath(b.text(key, { max: 4096 }));
 		const op = c.req.param('op');
 		if (op === 'mkdir') await on(c, h, 'file.mkdir', path('path'), () => files.makeDir(h, path('path'), sudo));
@@ -369,13 +388,13 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		const size = Number(c.req.header('content-length'));
 		if (!Number.isSafeInteger(size)) throw new ApiError('bad-request', 'The upload needs a Content-Length.');
 		const incoming: IncomingMessage = c.env.incoming;
-		await on(c, h, 'file.upload', `${path} (${size} bytes)`, () => files.upload(h, path, incoming, size, { sudo: sudoQuery(c), overwrite: c.req.query('overwrite') === '1' }));
+		await on(c, h, 'file.upload', `${path} (${size} bytes)`, () => files.upload(h, path, incoming, size, { sudo: sudoQuery(c, h), overwrite: c.req.query('overwrite') === '1' }));
 		return c.json({});
 	});
 	api.get('/servers/:id/download', async (c) => {
 		const h = host(c);
 		const path = pathQuery(c);
-		const d = await on(c, h, 'file.download', path, () => files.download(h, path, sudoQuery(c)));
+		const d = await on(c, h, 'file.download', path, () => files.download(h, path, sudoQuery(c, h)));
 		const { outgoing } = c.env;
 		for (const [k, v] of Object.entries(securityHeaders)) outgoing.setHeader(k, v);
 		// never rendered by the browser, whatever the file contains
@@ -518,7 +537,8 @@ export function createApp(panel: Panel, sockets: Sockets) {
 			script,
 			sudo,
 			hosts,
-			cmd: () => sh`sh -c ${script}`,
+			cmd: () => runInput,
+			input: script,
 			locale: true,
 			finished: (h, t) =>
 				panel.audit.add({ serverId: h.id, serverName: h.target.name, action: 'run', detail: `${sudo ? 'as root: ' : ''}${script}`, ok: t.status === 'done', ip: c.get('ip') }),
@@ -720,13 +740,14 @@ export function createApp(panel: Panel, sockets: Sockets) {
 	api.post('/servers/:id/repo/deploy', async (c) => {
 		const h = host(c);
 		const r = managed(h, repoPath(await body(c)));
-		const { cmd, sudo } = await git.deployCmd(h, r);
+		const { cmd, sudo, input: script } = await git.deployCmd(h, r);
 		const run = panel.runs.start({
 			title: `Deploy ${r.path}`,
 			script: r.deploy,
 			sudo,
 			hosts: [h],
 			cmd: () => cmd,
+			input: script,
 			locale: true,
 			finished: (_, t) => panel.audit.add({ serverId: h.id, serverName: h.target.name, action: 'repo.deploy', detail: r.path, ok: t.status === 'done', ip: c.get('ip') }),
 		});

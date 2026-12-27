@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { after, before, test } from 'node:test';
-import type { FileContent, Listing } from '../../src/shared/api.ts';
+import type { AuditEntry, FileContent, Listing } from '../../src/shared/api.ts';
 import { ApiFailure, sleep, Target, TestPanel, until } from '../harness.ts';
 
 const panel = new TestPanel();
@@ -179,6 +179,26 @@ test('as root, a folder or file that is really a link is not followed', async ()
 	await op('chmod', { path: '/srv/victim/f', mode: 0o640 });
 	await op('delete', { paths: ['/srv/user/dir'] });
 	assert.equal(debian.exec('stat -c %a /srv/victim/f').trim(), '640', 'deleting a link leaves its target');
+});
+
+test('the same holds for an account that is root, and for saving a file', async () => {
+	alpine.exec('mkdir -p /srv/victim /srv/user && echo safe > /srv/victim/f && ln -s /srv/victim /srv/user/dir && ln -s /srv/victim/f /srv/user/f && chown -h plain: /srv/user /srv/user/*');
+	const op = (name: string, body: object) => panel.post(`/servers/${small}/files/${name}`, body);
+	assert.equal((await list('/srv/user/dir', false, small)).path, '/srv/victim');
+	await assert.rejects(op('delete', { paths: ['/srv/user/dir/f'] }), refused('conflict'));
+	await assert.rejects(op('chmod', { path: '/srv/user/f', mode: 0o777 }), refused('conflict'));
+	await assert.rejects(write('/srv/user/dir/new', 'x', null, false, small), refused('conflict'));
+	const f = await read('/srv/user/f', false, small);
+	await assert.rejects(write('/srv/user/f', 'bad', f.hash, false, small), refused('conflict'));
+	assert.equal(alpine.exec('cat /srv/victim/f; ls /srv/victim'), 'safe\nf\n');
+	await write('/srv/victim/f', 'edited\n', f.hash, false, small);
+	assert.equal(alpine.exec('cat /srv/victim/f'), 'edited\n');
+
+	const same = await read('/srv/user/f', true);
+	await assert.rejects(write('/srv/user/f', 'bad', same.hash, true), refused('conflict'));
+	assert.equal(debian.exec('cat /srv/victim/f'), 'safe\n');
+	const log = await panel.get<AuditEntry[]>(`/audit?server=${id}`);
+	assert.ok(log.some((e) => e.action === 'file.read' && e.detail === '/srv/user/f' && e.ok), 'reading as root is on record');
 });
 
 test('downloads are attachments whatever the name, folders come as an archive', async () => {

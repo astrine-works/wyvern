@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConfigError } from './config.ts';
 import type { Settings } from './db.ts';
@@ -44,6 +44,14 @@ export function openVault(dir: string, settings: Settings, env = process.env): V
 	} else if (existsSync(file)) {
 		key = parseKey(readFileSync(file, 'utf8'));
 		if (!key) throw new ConfigError(`${file} is damaged. Restore it from a backup.`);
+		// copied back from a backup, it often has lost its mode
+		if (statSync(file).mode & 0o077) {
+			try {
+				chmodSync(file, 0o600);
+			} catch {
+				console.warn(`Other accounts on this machine may be able to read ${file}, and Wyvern is not allowed to change that. Run: chmod 600 ${file}`);
+			}
+		}
 	} else {
 		if (check) throw new ConfigError(`The master key is missing. Restore ${file} or set WYVERN_MASTER_KEY.`);
 		key = randomBytes(32);

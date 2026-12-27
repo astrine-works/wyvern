@@ -24,29 +24,33 @@ elif ! has sudo; then echo sudo=none
 elif sudo -n true 2>/dev/null; then echo sudo=nopasswd
 else echo sudo=password; fi`;
 
+const MAX_VALUE = 256;
+
+/** The answers are kept and sent to every browser again and again, so only known and short ones count. */
 export function parseProbe(text: string): Caps {
 	const kv = new Map<string, string>();
 	for (const line of text.split('\n')) {
 		const at = line.indexOf('=');
-		if (at > 0) kv.set(line.slice(0, at), line.slice(at + 1).replace(/^(["'])(.*)\1$/, '$2'));
+		if (at > 0 && line.length <= MAX_VALUE) kv.set(line.slice(0, at), line.slice(at + 1).replace(/^(["'])(.*)\1$/, '$2'));
 	}
 	const get = (k: string) => kv.get(k) ?? '';
-	const sudo = (get('sudo') || 'none') as SudoMode;
+	const oneOf = <T extends string>(k: string, values: readonly T[]) => values.find((v) => v === get(k));
+	const sudo: SudoMode = oneOf('sudo', ['root', 'nopasswd', 'password']) ?? 'none';
 	// needing sudo for something is only useful where sudo can work
 	const access = (k: string): Access | null => {
-		const a = get(k) as Access | '';
-		return a === '' || (a === 'sudo' && sudo === 'none') ? null : a;
+		const a = oneOf(k, ['direct', 'sudo']);
+		return !a || (a === 'sudo' && sudo === 'none') ? null : a;
 	};
-	const init = get('init');
+	const pkg = oneOf('pkg', ['apt-get', 'dnf', 'pacman', 'apk', 'zypper']);
 	return {
 		hostname: get('hostname'),
 		distro: get('os_name') || 'Linux',
 		distroId: get('os_id') || 'linux',
 		kernel: get('kernel'),
 		arch: get('arch'),
-		cpus: Number(get('cpus')) || 1,
-		init: init === 'systemd' || init === 'openrc' ? init : 'other',
-		pkg: (get('pkg').replace('apt-get', 'apt') || null) as PackageManager | null,
+		cpus: /^\d{1,5}$/.test(get('cpus')) ? Number(get('cpus')) || 1 : 1,
+		init: oneOf('init', ['systemd', 'openrc']) ?? 'other',
+		pkg: (pkg === 'apt-get' ? 'apt' : (pkg ?? null)) satisfies PackageManager | null,
 		docker: access('docker'),
 		journal: access('journal'),
 		ufw: kv.has('ufw'),

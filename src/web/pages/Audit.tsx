@@ -25,6 +25,7 @@ const verbs: Record<string, string> = {
 	'terminal.open': 'Opened terminal',
 	'process.signal': 'Sent',
 	'process.renice': 'Changed priority of',
+	'file.read': 'Read as root',
 	'file.save': 'Saved',
 	'file.create': 'Created',
 	'file.mkdir': 'Created directory',
