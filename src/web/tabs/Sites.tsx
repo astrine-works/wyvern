@@ -1,17 +1,30 @@
 import { ExternalLink, FolderOpen, Lock, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import type { Run, ServerView, Site, SiteFile, WebServer } from '../../shared/api.ts';
+import type { Run, ServerView, Site, SiteFile, Tunnel, WebServer } from '../../shared/api.ts';
 import { api, attempt, type Loaded, useLoad } from '../lib/api.ts';
 import { Link, navigate, useLocation } from '../lib/router.tsx';
 import { confirm, DialogForm, Field, showDialog, toast } from '../ui/dialogs.tsx';
 import { RunView } from '../ui/RunView.tsx';
-import { useStore } from '../lib/store.ts';
+import { getState, useStore } from '../lib/store.ts';
 import { Empty, Loader, Section, StateLine, Tabs, Tag } from '../ui/ui.tsx';
 
 /** Where a browser finds a name from a config. Null for patterns and names that only make sense on the server. */
-function linkTo(name: string, tls: boolean): string | null {
-	const url = /^https?:\/\//.test(name) ? name : `${tls ? 'https' : 'http'}://${name}`;
-	return /[*~^$()\\{}]/.test(name) || name.startsWith(':') || name.startsWith('.') || !URL.canParse(url) ? null : url;
+function linkTo(name: string | undefined, tls: boolean, port: number | null = null): URL | null {
+	if (!name || /[*~^$()\\{}]/.test(name) || /^[:.]/.test(name)) return null;
+	const url = URL.parse(/^https?:\/\//.test(name) ? name : `${tls ? 'https' : 'http'}://${name}`);
+	if (url && port && !url.port) url.port = String(port);
+	return url;
+}
+
+const isLocal = (host: string) => host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1';
+/** Browsers look for .localhost on their own machine, so such a site needs a tunnel to the server. */
+async function openLocal(serverId: number, url: URL) {
+	const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
+	const held = getState().tunnels.find((t) => t.serverId === serverId && t.port === port && isLocal(t.host));
+	const tunnel = held ?? (await attempt(() => api.post<Tunnel>(`/servers/${serverId}/tunnels`, { host: '127.0.0.1', port })));
+	if (!tunnel) return;
+	url.port = String(tunnel.localPort);
+	open(url, '_blank', 'noopener');
 }
 
 const outcome = (done: string, w: WebServer, loaded: boolean) => (loaded ? done : `${done}. ${w.title} is not running, so it counts from its next start.`);
@@ -160,6 +173,7 @@ function Web({ server: s, web: w, load, selected, named }: { server: ServerView;
 					{w.sites.map((site) => {
 						const label = site.names[0] ?? site.name;
 						const host = site.names.find((n) => linkTo(n, true) && /\./.test(n));
+						const url = linkTo(site.names[0], site.tls, site.port);
 						return (
 							<li key={site.file} className={`flex items-center gap-3 px-3 py-1.5 hover:bg-raised ${site.enabled ? '' : 'text-muted'}`}>
 								<input
@@ -182,8 +196,20 @@ function Web({ server: s, web: w, load, selected, named }: { server: ServerView;
 									<span className="block truncate text-xs text-muted">{[...site.upstreams, ...site.roots].join(', ') || site.file}</span>
 								</span>
 								<span className="flex shrink-0">
-									{site.enabled && site.names[0] && linkTo(site.names[0], site.tls) && (
-										<a href={linkTo(site.names[0], site.tls)!} target="_blank" rel="noreferrer" className="btn btn-ghost btn-icon" aria-label={`Open ${label}`} title="Open">
+									{site.enabled && url && (
+										<a
+											href={url.href}
+											target="_blank"
+											rel="noreferrer"
+											className="btn btn-ghost btn-icon"
+											aria-label={`Open ${label}`}
+											title="Open"
+											onClick={(e) => {
+												if (!isLocal(url.hostname) || !isLocal(location.hostname)) return;
+												e.preventDefault();
+												void openLocal(s.id, url);
+											}}
+										>
 											<ExternalLink size={13} />
 										</a>
 									)}

@@ -221,22 +221,26 @@ test('repos: find, commit, switch branch and deploy', async () => {
 
 test('sites: create one, break its config, fix it and turn it off', async () => {
 	debian.exec('DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nginx >/dev/null 2>&1; systemctl start nginx');
-	const curl = () => debian.exec("bash -c 'exec 3<>/dev/tcp/127.0.0.1/80; printf \"GET / HTTP/1.0\\r\\nHost: shop.test\\r\\n\\r\\n\" >&3; cat <&3'");
+	const curl = () => debian.exec("bash -c 'exec 3<>/dev/tcp/127.0.0.1/80; printf \"GET / HTTP/1.0\\r\\nHost: shop.localhost\\r\\n\\r\\n\" >&3; cat <&3'");
 	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Sites' }).click();
 	await page.getByRole('button', { name: 'New site' }).click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByLabel('Domains').fill('shop.test www.shop.test');
+	await dialog.getByLabel('Domains').fill('shop.localhost www.shop.example');
 	await dialog.getByRole('button', { name: 'A folder' }).click();
 	await dialog.getByLabel('Folder', { exact: true }).fill('/srv/shop');
 	await sleep(300);
 	await shot('site-new');
 	await dialog.getByRole('button', { name: 'Create' }).click();
-	await page.getByRole('link', { name: 'shop.test', exact: true }).waitFor();
+	await page.getByRole('link', { name: 'shop.localhost', exact: true }).waitFor();
 	await sleep(300);
 	await shot('sites');
 	debian.exec('echo "Welcome to the shop" > /srv/shop/index.html');
 	assert.match(curl(), /Welcome to the shop/);
-	await page.getByRole('link', { name: 'shop.test', exact: true }).click();
+	const [opened] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('link', { name: 'Open shop.localhost' }).click()]);
+	await opened.getByText('Welcome to the shop').waitFor();
+	assert.match(opened.url(), /^http:\/\/shop\.localhost:\d+\/$/, 'through a tunnel');
+	await opened.close();
+	await page.getByRole('link', { name: 'shop.localhost', exact: true }).click();
 	const config = page.getByLabel('Config', { exact: true });
 	const good = await config.inputValue();
 	await config.fill(good.replace('index index.html;', 'indeks index.html;'));
@@ -246,8 +250,8 @@ test('sites: create one, break its config, fix it and turn it off', async () => 
 	await shot('site-edit');
 	await config.fill(`# mine\n${good}`);
 	await page.getByRole('button', { name: 'Test and save' }).click();
-	await until('the save', () => debian.exec('head -1 /etc/nginx/sites-available/shop.test').trim() === '# mine');
-	await page.getByRole('checkbox', { name: 'shop.test: on' }).click();
+	await until('the save', () => debian.exec('head -1 /etc/nginx/sites-available/shop.localhost').trim() === '# mine');
+	await page.getByRole('checkbox', { name: 'shop.localhost: on' }).click();
 	await until('it to be off', () => !/Welcome to the shop/.test(curl()));
 	await page.getByRole('button', { name: 'Close the config' }).click();
 	debian.exec('systemctl disable --now nginx');

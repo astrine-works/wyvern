@@ -19,7 +19,7 @@ const files = (dir: string) => web.exec(`ls -A ${dir}`).trim().split('\n').filte
 before(async () => {
 	await panel.start();
 	await panel.setup();
-	web = new Target('web');
+	web = new Target('web', 'web', ['--cap-add=SYS_PTRACE']); // root on a real server may read the environment of a service
 	await web.booted();
 	nopw = await panel.addServer(web, 'nopw');
 	pw = await panel.addServer(web, 'pw');
@@ -159,6 +159,7 @@ test('Caddy: set up a folder, and undo what it cannot load', async () => {
 	await assert.rejects(create('caddy', 'caddy.test', 'proxy', '9000'), (e) => refused('conflict')(e) && /change was undone/.test(String(e)), 'OpenResty has port 80');
 	assert.deepEqual(files('/etc/caddy/sites'), []);
 	assert.equal(curl('x', 8081), '200\ncaddy main');
+	assert.equal(web.exec('systemctl show caddy -p SubState --value').trim(), 'running', 'and not stuck in the reload that failed');
 	web.exec('systemctl stop openresty');
 	await create('caddy', 'caddy.test', 'proxy', '9000');
 	assert.match(curl('caddy.test'), /^308/, 'it redirects to HTTPS by itself');
@@ -168,6 +169,15 @@ test('Caddy: set up a folder, and undo what it cannot load', async () => {
 	await assert.rejects(panel.put(`/servers/${nopw}/sites/file`, { server: 'caddy', file: site.file, hash, content: content.replace('reverse_proxy', 'reverse_poxy') }), /nothing was changed/);
 	await post('/toggle', { server: 'caddy', file: site.file, enabled: false });
 	assert.deepEqual(files('/etc/caddy/sites'), ['caddy.test.caddy.disabled']);
+
+	// variables that only the service has
+	web.exec(`mkdir -p /etc/systemd/system/caddy.service.d; printf '[Service]\\nEnvironment="WORD=it'"'"'s a \\\\"word\\\\"" PORT=8086\\n' > /etc/systemd/system/caddy.service.d/env.conf; printf ':{$PORT} {\\n\\trespond \`{$WORD}\`\\n}\\n' > /etc/caddy/sites/env.caddy; systemctl daemon-reload; systemctl restart caddy`);
+	const before = curl('x', 8086);
+	assert.match(before, /^200\nit's a "word"$/);
+	const env = await read('caddy', '/etc/caddy/sites/env.caddy');
+	await panel.put(`/servers/${nopw}/sites/file`, { server: 'caddy', file: '/etc/caddy/sites/env.caddy', hash: env.hash, content: `# changed\n${env.content}` });
+	assert.equal(curl('x', 8086), before);
+	web.exec('rm /etc/caddy/sites/env.caddy; systemctl reload caddy');
 
 	// here every name counts, also one that starts with a dot
 	web.exec("mkdir /etc/caddy/any; printf ':8085 {\\n\\trespond any\\n}\\n' > /etc/caddy/any/one; echo 'import any/*' >> /etc/caddy/Caddyfile; systemctl reload caddy");

@@ -6,6 +6,8 @@ export interface SiteFacts {
 	roots: string[];
 	upstreams: string[];
 	tls: boolean;
+	/** Null for 80, or 443 with TLS. */
+	port: number | null;
 }
 interface Directive {
 	words: string[];
@@ -72,19 +74,24 @@ export function nginxDirectives(text: string): Directive[] {
 	return out;
 }
 
+const unusual = (port: string | undefined, tls: boolean) => (port && Number(port) !== (tls ? 443 : 80) ? Number(port) : null);
 const unique = (list: string[]) => [...new Set(list.filter(Boolean))];
 
 export function nginxFacts(text: string): SiteFacts {
 	const all = nginxDirectives(text);
 	const inServer = all.filter((d) => d.within.includes('server'));
 	const args = (name: string) => inServer.filter((d) => d.words[0] === name).map((d) => d.words.slice(1));
+	const listens = args('listen');
+	const secure = listens.find((a) => a.includes('ssl'));
+	const tls = secure !== undefined || args('ssl_certificate').length > 0;
 	return {
 		// a server inside "upstream" is a backend, and "stream" has servers that are not websites
 		blocks: all.filter((d) => d.words.length === 1 && d.words[0] === 'server' && !d.within.includes('stream') && !d.within.includes('upstream')).length,
 		names: unique(args('server_name').flat()).filter((n) => n !== '_'),
 		roots: unique(args('root').map((a) => a[0] ?? '')),
 		upstreams: unique(['proxy_pass', 'fastcgi_pass', 'uwsgi_pass', 'grpc_pass'].flatMap(args).map((a) => a[0] ?? '')),
-		tls: args('listen').some((a) => a.includes('ssl')) || args('ssl_certificate').length > 0,
+		tls,
+		port: unusual(/(?:^|:)(\d+)$/.exec((secure ?? listens[0])?.[0] ?? '')?.[1], tls),
 	};
 }
 /** Files that the http block of the main config pulls in. */
@@ -94,12 +101,14 @@ export function apacheFacts(text: string): SiteFacts {
 	const lines = text.replace(/\\\n/g, ' ').split('\n').map((l) => l.trim());
 	const args = (name: string) => lines.flatMap((l) => new RegExp(`^${name}\\s+([^\\n]*)$`, 'i').exec(l)?.[1] ?? []).map((v) => (v.match(/"[^"]*"|\S+/g) ?? []).map((w) => w.replace(/^"(.*)"$/, '$1')));
 	const hosts = lines.filter((l) => /^<VirtualHost\s/i.test(l));
+	const tls = args('SSLEngine').some((a) => a[0]?.toLowerCase() === 'on') || args('SSLCertificateFile').length > 0;
 	return {
 		blocks: hosts.length,
 		names: unique([...args('ServerName').map((a) => (a[0] ?? '').replace(/^https?:\/\/|:\d+$/g, '')), ...args('ServerAlias').flat()]),
 		roots: unique(args('DocumentRoot').map((a) => a[0] ?? '')),
 		upstreams: unique(args('ProxyPass').map((a) => a[1] ?? '')).filter((u) => u !== '!'),
-		tls: args('SSLEngine').some((a) => a[0]?.toLowerCase() === 'on') || args('SSLCertificateFile').length > 0,
+		tls,
+		port: unusual(/:(\d+)>?$/.exec(hosts[0] ?? '')?.[1], tls),
 	};
 }
 export const apacheIncludes = (text: string) => text.split('\n').flatMap((l) => /^\s*Include(?:Optional)?\s+"?([^"\s]+)/i.exec(l)?.[1] ?? []);
@@ -145,7 +154,13 @@ export function caddyFacts(text: string): SiteFacts {
 		}
 		if (opens) depth++;
 	}
-	const plain = (n: string) => /^http:\/\/|^[^/]*:80$|^:\d+$/.test(n);
-	return { blocks, names: unique(names), roots: unique(roots), upstreams: unique(upstreams), tls: names.some((n) => !plain(n)) };
+	return { blocks, names: unique(names), roots: unique(roots), upstreams: unique(upstreams), tls: names.some((n) => !plain(n)), port: null };
+}
+/** Whether Caddy serves an address without TLS. */
+const plain = (address: string) => /^http:\/\/|^[^/]*:80$|^:\d+$/.test(address);
+/** The main config can move the ports of every site that does not name its own. */
+export function caddyPort(main: string, address: string): number | null {
+	const found = new RegExp(`^\\s*${plain(address) ? 'http' : 'https'}_port\\s+(\\d+)`, 'm').exec(main)?.[1];
+	return found && !/:\d+$/.test(address) ? unusual(found, !plain(address)) : null;
 }
 export const caddyImports = (text: string) => text.split('\n').flatMap((l) => /^import\s+(\S*[*/]\S*)/.exec(l.trim())?.[1] ?? []);

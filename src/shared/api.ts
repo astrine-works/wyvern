@@ -328,6 +328,8 @@ export interface Site {
 	roots: string[];
 	upstreams: string[];
 	tls: boolean;
+	/** Of the first name, when it is not the usual one. */
+	port: number | null;
 }
 export interface WebServer {
 	id: WebKind;

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { NewSite, Site, SiteFile, WebKind, WebServer } from '../../shared/api.ts';
 import { sha256 } from '../crypto.ts';
 import { ApiError } from '../errors.ts';
-import { apacheFacts, apacheIncludes, caddyFacts, caddyImports, nginxFacts, nginxIncludes, type SiteFacts } from '../parse/sites.ts';
+import { apacheFacts, apacheIncludes, caddyFacts, caddyImports, caddyPort, nginxFacts, nginxIncludes, type SiteFacts } from '../parse/sites.ts';
 import type { Host } from '../ssh/host.ts';
 import { Cmd, sh } from '../ssh/sh.ts';
 
@@ -60,7 +60,7 @@ head -c 200000 -- "$4" 2>/dev/null | tr -d '\0'; printf '\0'
 }
 o=/usr/local/openresty/nginx
 n=$(readlink -f -- "$(command -v nginx)" 2>/dev/null)
-c=$(command -v caddy)
+c=$(readlink -f -- "$(command -v caddy)" 2>/dev/null)
 [ "$n" = "$o/sbin/nginx" ] || one nginx "$n" nginx /etc/nginx/nginx.conf nginx -v
 one openresty "$o/sbin/nginx" openresty "$o/conf/nginx.conf" nginx -v
 one caddy "$c" caddy /etc/caddy/Caddyfile caddy version
@@ -110,6 +110,7 @@ async function scan(h: Host): Promise<Web[]> {
 				const sites: Site[] = [];
 				const add = (file: string, name: string, content: string, readable: boolean, more: Pick<Site, 'enabled' | 'canToggle' | 'main'>) => {
 					const { blocks, ...f } = facts(content);
+					if (kind === 'caddy') f.port = caddyPort(text, f.names[0] ?? '');
 					if (blocks || !readable) sites.push({ file, name, readable, ...f, ...more });
 				};
 				for (const p of places) {
@@ -132,7 +133,7 @@ async function scan(h: Host): Promise<Web[]> {
 					}
 				}
 				add(config, baseName(config), text, seen !== '', { enabled: true, canToggle: false, main: true });
-				return { id: kind, title, version: /\d+\.\d+[\w.]*/.exec(about)?.[0] ?? '', unit, running: state === 'active', config, canCreate: places.length > 0, certbot: certbot && kind !== 'caddy', sites, bin, text, base, places, links };
+				return { id: kind, title, version: /\d+\.\d+[\w.]*/.exec(about)?.[0] ?? '', unit, running: state === 'active' || state === 'reloading', config, canCreate: places.length > 0, certbot: certbot && kind !== 'caddy', sites, bin, text, base, places, links };
 			}),
 	);
 }
@@ -161,8 +162,31 @@ export async function readSite(h: Host, id: WebKind, file: string): Promise<Site
 
 // ---- changing ----
 
+/** Finds the main process as $m, empty when there is none. $s is set when systemd runs it. */
+const mainCmd = (w: Web): Cmd => sh`m=; s=
+if [ -d /run/systemd/system ] && systemctl is-active --quiet ${w.unit}; then s=1; m=$(systemctl show -p MainPID --value ${w.unit})
+else for p in $(pgrep -x ${baseName(w.bin)}); do
+[ "$(readlink "/proc/$p/ns/mnt")" = "$(readlink /proc/self/ns/mnt)" ] && [ "$(readlink -f "/proc/$p/exe")" = ${w.bin} ] && { m=$p; break; }
+done; fi
+[ "$m" != 0 ] || m=`;
+/**
+ * Runs Caddy with the environment of the one that is running, since a Caddyfile may use its
+ * variables, and a missing one silently becomes nothing. In some containers not even root may read
+ * it. That does no harm if the service has no variables of its own. Needs $m and $s.
+ */
+function caddyCmd(w: Web, args: string[]): Cmd {
+	const run = [w.bin, ...args, '--config', w.config, '--adapter', 'caddyfile'];
+	return sh`if [ -n "$m" ] && cat "/proc/$m/environ" >/dev/null 2>&1; then xargs -0 sh -c 'exec env -i "$@" '${sh`${run}`.toString()} sh < "/proc/$m/environ"
+elif [ -n "$s" ] && [ -n "$(systemctl show -p Environment -p EnvironmentFiles --value ${w.unit})" ]; then echo 'This system does not let Wyvern read the environment variables of Caddy, and the config may need them. Make this change in the terminal.'; false
+else ${run}; fi`;
+}
+
 /** Caddy is asked only for the syntax: its full check, run as root, leaves files behind that the service cannot open. */
-const testCmd = (w: Web): Cmd => (w.id === 'caddy' ? sh`${w.bin} adapt --config ${w.config} --adapter caddyfile` : w.bin.endsWith('/apache2') ? sh`apache2ctl configtest` : sh`${w.bin} -t`);
+function testCmd(w: Web): Cmd {
+	if (w.id === 'caddy') return sh`{ ${mainCmd(w)}
+${caddyCmd(w, ['adapt'])}; }`;
+	return w.bin.endsWith('/apache2') ? sh`apache2ctl configtest` : sh`${w.bin} -t`;
+}
 
 /**
  * Defines load(), which makes a running server take the new config and fails unless it did. It sets
@@ -171,22 +195,18 @@ const testCmd = (w: Web): Cmd => (w.id === 'caddy' ? sh`${w.bin} adapt --config 
  * A reload of nginx or Apache only sends a signal. With a port that is taken nginx keeps its old
  * config, and Apache quits over a missing certificate, both after a clean test. New workers under
  * the same main process are the proof that it worked. The old ones answer for 100 ms more.
+ *
+ * Caddy says itself whether it worked. It is not asked through systemd: after a config that it
+ * refuses, some versions leave the unit "reloading", and systemctl then waits for 90 seconds. A
+ * forced reload of the old files ends that state.
  */
 function loadCmd(w: Web): Cmd {
-	const active = sh`[ -d /run/systemd/system ] && systemctl is-active --quiet ${w.unit}`;
-	if (w.id === 'caddy') {
-		return sh`load() { idle=
-if ${active}; then systemctl reload ${w.unit} || { journalctl -u ${w.unit} -n 6 -o cat --no-pager; return 1; }
-elif pgrep -x caddy >/dev/null; then ${w.bin} reload --config ${w.config} --adapter caddyfile
-else idle=1; fi; }`;
-	}
+	const find = sh`idle=; ${mainCmd(w)}
+if [ -z "$m" ]; then idle=1; return 0; fi`;
+	if (w.id === 'caddy') return sh`load() { ${find}
+${caddyCmd(w, ['reload', '--force'])}; }`;
 	const [signal, logs] = w.id === 'apache' ? ['USR1', ['/var/log/apache2/error.log', '/var/log/httpd/error_log']] : ['HUP', ['/var/log/nginx/error.log', w.base.replace(/\/conf$/, '/logs/error.log')]];
-	return sh`load() { idle=; m=; s=
-if ${active}; then s=1; m=$(systemctl show -p MainPID --value ${w.unit})
-else for p in $(pgrep -x ${baseName(w.bin)}); do
-[ "$(readlink "/proc/$p/ns/mnt")" = "$(readlink /proc/self/ns/mnt)" ] && [ "$(readlink -f "/proc/$p/exe")" = ${w.bin} ] && { m=$p; break; }
-done; fi
-if [ -z "$m" ] || [ "$m" = 0 ]; then idle=1; return 0; fi
+	return sh`load() { ${find}
 c=$(pgrep -n -P "$m")
 if [ -n "$s" ]; then systemctl reload ${w.unit} || return 1; else kill -${new Cmd(signal)} "$m" || return 1; fi
 i=0; while [ $i -lt 40 ]; do

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { siteConfig } from '../../src/server/actions/sites.ts';
 import { email, Input, newSite } from '../../src/server/input.ts';
-import { apacheFacts, apacheIncludes, caddyFacts, caddyImports, nginxFacts, nginxIncludes } from '../../src/server/parse/sites.ts';
+import { apacheFacts, apacheIncludes, caddyFacts, caddyImports, caddyPort, nginxFacts, nginxIncludes } from '../../src/server/parse/sites.ts';
 
 test('nginx: sites, backends that are not sites, and Lua', () => {
 	const f = nginxFacts(`
@@ -94,4 +94,13 @@ test('what a new site is made of cannot leave its place in the config', () => {
 		assert.deepEqual([proxy.blocks, proxy.names, proxy.upstreams[0]!.replace(/\/$/, '')], [1, ['a.test', 'b.test'], 'http://127.0.0.1:3000'], id);
 		assert.deepEqual(facts(siteConfig(id, site('a.test', 'folder', '/srv/a'))).roots, ['/srv/a'], id);
 	}
+});
+
+test('ports that a link has to name', () => {
+	const nginx = (listen: string) => nginxFacts(`server { ${listen} server_name a.test; }`).port;
+	assert.deepEqual(['listen 80;', 'listen [::]:80;', 'listen 8080;', 'listen 127.0.0.1:81 default_server;', 'listen 80; listen 8443 ssl;', 'listen 443 ssl;', 'listen unix:/x.sock;', ''].map(nginx), [null, null, 8080, 81, 8443, null, null, null]);
+	assert.deepEqual(['*:80', '*:8082', '[::1]:81'].map((h) => apacheFacts(`<VirtualHost ${h}>\nServerName a.test\n</VirtualHost>`).port), [null, 8082, 81]);
+	const main = '{\n\thttp_port 8081\n\thttps_port 8444\n}\n';
+	assert.deepEqual(['a.test', 'http://a.test', 'a.test:9000', ':8082'].map((n) => caddyPort(main, n)), [8444, 8081, null, null]);
+	assert.equal(caddyPort('', 'a.test'), null);
 });
