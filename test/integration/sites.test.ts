@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import type { Run, SiteFile, WebKind, WebServer } from '../../src/shared/api.ts';
+import type { Run, SiteFile, WebInstall, WebKind, WebServer } from '../../src/shared/api.ts';
 import { ApiFailure, Target, TestPanel, until } from '../harness.ts';
 
 const panel = new TestPanel();
@@ -28,6 +28,52 @@ before(async () => {
 after(async () => {
 	await panel.close();
 	web?.stop();
+});
+
+test('installing: Debian, with a second server for the same port, and Alpine', async () => {
+	const install = async (id: number, body: object) => {
+		const run = await panel.post<Run>(`/servers/${id}/sites/install`, body);
+		return until('the install', async () => {
+			const r = await panel.get<Run>(`/runs/${run.id}`);
+			return r.finished ? r.targets[0]! : null;
+		}, 150_000);
+	};
+	const options = (id: number) => panel.get<WebInstall>(`/servers/${id}/sites/install`);
+	const debian = new Target('debian', 'bare', ['--cap-add=SYS_PTRACE']); // to see whose port it is, as root can on a real server
+	const alpine = new Target('alpine');
+	try {
+		await debian.booted();
+		const id = await panel.addServer(debian, 'pw');
+		const fresh = await options(id);
+		assert.deepEqual([fresh.offers.map((o) => o.installed), fresh.taken, fresh.firewall], [[false, false, false], [], true]);
+		await assert.rejects(panel.post(`/servers/${id}/sites/install`, { server: 'openresty' }), refused('bad-request'));
+		await assert.rejects(panel.post(`/servers/${id}/sites/install`, { server: 'caddy' }), refused('sudo-required'));
+		await panel.post(`/servers/${id}/sudo`, { password: 'sudo-secret' });
+		const caddy = await install(id, { server: 'caddy', firewall: true });
+		assert.deepEqual([caddy.status, /Caddy is running and starts at every boot\.\s*$/.test(caddy.output)], ['done', true], caddy.output);
+		assert.match(debian.exec('cat /etc/ufw/user.rules'), /--dport 80 -j ACCEPT[\s\S]*--dport 443 -j ACCEPT/);
+		assert.equal(debian.exec('systemctl is-enabled caddy; systemctl is-active caddy'), 'enabled\nactive\n');
+		const [found] = await panel.get<WebServer[]>(`/servers/${id}/sites`);
+		assert.deepEqual([found!.id, found!.running, found!.canCreate], ['caddy', true, true], 'ready for the first site');
+
+		const now = await options(id);
+		assert.deepEqual([now.offers.find((o) => o.id === 'caddy')!.installed, now.taken], [true, [{ port: 80, process: 'caddy' }]]);
+		await assert.rejects(panel.post(`/servers/${id}/sites/install`, { server: 'caddy' }), refused('conflict'));
+		const apache = await install(id, { server: 'apache' });
+		assert.deepEqual([apache.status, /installed but did not start/.test(apache.output)], ['failed', true], apache.output);
+		assert.equal(debian.exec('systemctl is-active caddy').trim(), 'active');
+		assert.equal(debian.exec('ls -d /var/tmp/wyvern-job.* 2>/dev/null || echo none').trim(), 'none');
+
+		await alpine.booted();
+		const small = await panel.addServer(alpine, 'root');
+		const nginx = await install(small, { server: 'nginx' });
+		assert.deepEqual([nginx.status, /start it yourself/.test(nginx.output)], ['done', true], nginx.output);
+		const [there] = await panel.get<WebServer[]>(`/servers/${small}/sites`);
+		assert.deepEqual([there!.id, there!.running, there!.canCreate], ['nginx', false, true]);
+	} finally {
+		debian.stop();
+		alpine.stop();
+	}
 });
 
 test('all four are found with their sites', async () => {

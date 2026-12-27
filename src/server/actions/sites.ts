@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import type { NewSite, Site, SiteFile, WebKind, WebServer } from '../../shared/api.ts';
+import type { NewSite, PackageManager, Site, SiteFile, WebInstall, WebKind, WebServer } from '../../shared/api.ts';
 import { sha256 } from '../crypto.ts';
 import { ApiError } from '../errors.ts';
 import { apacheFacts, apacheIncludes, caddyFacts, caddyImports, caddyPort, nginxFacts, nginxIncludes, type SiteFacts } from '../parse/sites.ts';
 import type { Host } from '../ssh/host.ts';
+import { listListeners } from './network.ts';
+import { detached, manager } from './system.ts';
 import { Cmd, sh } from '../ssh/sh.ts';
 
 /** Where a web server looks for site files. */
@@ -54,8 +56,9 @@ const tuples = (text: string, size: number): string[][] => {
 
 const look = sh`one() {
 [ -x "$2" ] && [ -f "$4" ] || return 0
+b=$(readlink -f -- "$2")
 if [ -d /run/systemd/system ]; then r=$(systemctl is-active "$3" 2>/dev/null); else r=inactive; pgrep -x "$5" >/dev/null 2>&1 && r=active; fi
-printf '%s\0%s\0%s\0%s\0%s\0%s\0' "$1" "$2" "$3" "$4" "$r" "$("$2" $6 2>&1 | tr -d '\0' | head -c 8000)"
+printf '%s\0%s\0%s\0%s\0%s\0%s\0' "$1" "$b" "$3" "$4" "$r" "$("$2" $6 2>&1 | tr -d '\0' | head -c 8000)"
 head -c 200000 -- "$4" 2>/dev/null | tr -d '\0'; printf '\0'
 }
 o=/usr/local/openresty/nginx
@@ -138,9 +141,8 @@ async function scan(h: Host): Promise<Web[]> {
 	);
 }
 
-export async function listSites(h: Host): Promise<WebServer[]> {
-	return (await scan(h)).map(({ bin: _b, text: _t, base: _d, places: _p, links: _l, ...w }) => w);
-}
+/** Waits for a change that is under way, so that the list is not of a moment in between. */
+export const listSites = (h: Host): Promise<WebServer[]> => inTurn(h, async () => (await scan(h)).map(({ bin: _b, text: _t, base: _d, places: _p, links: _l, ...w }) => w));
 async function find(h: Host, id: WebKind): Promise<Web> {
 	const w = (await scan(h)).find((x) => x.id === id);
 	if (!w) throw new ApiError('not-found', `${kinds[id].title} is not on ${h.target.name} any more.`);
@@ -419,6 +421,58 @@ export const createSite = (h: Host, id: WebKind, s: NewSite) =>
 		if (place.style === 'links') steps.push(link(file, `${place.enabled}/${name}`));
 		return change(h, w, steps, siteConfig(id, s));
 	});
+
+// ---- installing ----
+
+type Offer = Exclude<WebKind, 'openresty'>; // its packages come from a source of its own
+const offers = ['nginx', 'caddy', 'apache'] as const satisfies Offer[];
+const apacheNames: Record<PackageManager, { pkg: string; unit: string }> = {
+	apt: { pkg: 'apache2', unit: 'apache2' },
+	dnf: { pkg: 'httpd', unit: 'httpd' },
+	pacman: { pkg: 'apache', unit: 'httpd' },
+	apk: { pkg: 'apache2', unit: 'apache2' },
+	zypper: { pkg: 'apache2', unit: 'apache2' },
+};
+const installPkg: Record<PackageManager, (name: string) => Cmd> = {
+	apt: (n) => sh`export DEBIAN_FRONTEND=noninteractive; apt-get update; apt-get -y -o Dpkg::Use-Pty=0 install ${n}`,
+	dnf: (n) => sh`dnf -y install ${n}`,
+	// a newer list with older packages around it is how Arch systems break
+	pacman: (n) => sh`pacman -S --needed --noconfirm ${n} || { echo 'If the package was not found, install the updates under System first.'; false; }`,
+	apk: (n) => sh`apk add ${n}`,
+	zypper: (n) => sh`zypper -n install ${n}`,
+};
+
+export async function installOptions(h: Host): Promise<WebInstall> {
+	await h.ready();
+	manager(h);
+	const [found, ports, firewalld] = await Promise.all([scan(h), listListeners(h), h.run(sh`command -v firewall-cmd`)]);
+	const taken = new Map(ports.filter((l) => l.proto.startsWith('tcp') && (l.port === 80 || l.port === 443)).map((l) => [l.port, l.process]));
+	return {
+		offers: offers.map((id) => ({ id, title: kinds[id].title, installed: found.some((w) => w.id === id) })),
+		taken: [...taken].map(([port, process]) => ({ port, process })),
+		firewall: h.caps?.ufw === true || firewalld.code === 0,
+	};
+}
+
+/** Installs a web server, starts it now and at every boot, and opens its ports if asked to. */
+export async function installCmd(h: Host, id: Offer, firewall: boolean): Promise<Cmd> {
+	await h.ready();
+	const pm = manager(h);
+	if ((await scan(h)).some((w) => w.id === id)) throw new ApiError('conflict', `${kinds[id].title} is already installed on ${h.target.name}.`);
+	const { pkg, unit } = id === 'apache' ? apacheNames[pm] : { pkg: id, unit: id };
+	const open = firewall
+		? sh`if command -v ufw >/dev/null; then ufw allow 80/tcp && ufw allow 443/tcp
+elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then firewall-cmd --permanent --add-service=http --add-service=https && firewall-cmd --reload; fi || exit`
+		: sh``;
+	return detached(sh`( ${installPkg[pm](pkg)} ) || exit
+${open}
+if [ -d /run/systemd/system ]; then
+systemctl enable ${unit}; systemctl reset-failed ${unit} 2>/dev/null
+systemctl start ${unit} || { echo; echo ${`${kinds[id].title} is installed but did not start. Another program may be using its port.`}; journalctl -u ${unit} -n 5 -o cat --no-pager; exit 1; }
+elif command -v rc-service >/dev/null; then rc-update add ${unit} default; rc-service ${unit} start || exit
+else echo ${`${kinds[id].title} is installed. This system has no service manager, so start it yourself.`}; exit; fi
+echo; echo ${`${kinds[id].title} is running and starts at every boot.`}`);
+}
 
 /** Certbot edits the config itself and has its own test and rollback. */
 export async function certificateCmd(h: Host, id: WebKind, file: string, email: string): Promise<{ cmd: Cmd; names: string[] }> {

@@ -6,6 +6,16 @@ The **Sites** tab of a server shows only its own. Web servers inside containers 
 You can turn a site on or off, edit its config, remove it, and add a new one that passes requests to an
 app or serves a folder. All of this needs root.
 
+## Installing a web server
+
+**Install a web server** adds nginx, Caddy or Apache from the packages of your system, starts it, and
+makes it start at every boot. Not sure which one? Caddy gets HTTPS certificates by itself.
+
+- Two web servers cannot use the same port. If something already uses port 80 or 443, Wyvern says so first.
+- If the server has a firewall (`ufw` or `firewalld`), you can have ports 80 and 443 opened too.
+- OpenResty has [packages of its own](https://openresty.org/en/linux-packages.html). Wyvern finds it once
+  it is installed.
+
 ## What happens when you change something
 
 1. Wyvern sets the old files aside and makes the change.

@@ -82,7 +82,7 @@
 	li {
 		transition: color 0.15s, background-color 0.15s;
 	}
-	input[type="checkbox"] {
+	input:is([type="checkbox"], [type="radio"]) {
 		--top: #0b0910;
 		--bottom: #131019;
 		display: inline-grid;
@@ -98,7 +98,7 @@
 		vertical-align: middle;
 		transition: --top 0.15s, --bottom 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
 	}
-	input[type="checkbox"]::before {
+	input:is([type="checkbox"], [type="radio"])::before {
 		content: "";
 		width: 10px;
 		height: 10px;
@@ -108,27 +108,37 @@
 		transform: scale(0.3) rotate(-12deg);
 		transition: transform 0.18s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.1s;
 	}
-	input[type="checkbox"]:hover:not(:disabled) {
+	input:is([type="checkbox"], [type="radio"]):hover:not(:disabled) {
 		border-color: var(--color-accent);
 	}
-	input[type="checkbox"]:active:not(:disabled) {
+	input:is([type="checkbox"], [type="radio"]):active:not(:disabled) {
 		transform: scale(0.88);
 	}
-	input[type="checkbox"]:checked {
+	input:is([type="checkbox"], [type="radio"]):checked {
 		--top: var(--color-fill-top);
 		--bottom: var(--color-fill-bottom);
 		border-color: var(--color-fill-bottom);
 		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
 	}
-	input[type="checkbox"]:checked::before {
+	input:is([type="checkbox"], [type="radio"]):checked::before {
 		opacity: 1;
 		transform: none;
 	}
-	input[type="checkbox"]:focus-visible {
+	input:is([type="checkbox"], [type="radio"]):focus-visible {
 		border-radius: 5px;
 	}
-	input[type="checkbox"]:disabled {
+	input:is([type="checkbox"], [type="radio"]):disabled {
 		opacity: 0.5;
+	}
+	input[type="radio"],
+	input[type="radio"]:focus-visible {
+		border-radius: 50%;
+	}
+	input[type="radio"]::before {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		clip-path: none;
 	}
 	/* closed dialogs stay for a moment to fade, but the page behind is usable at once */
 	dialog {
@@ -600,7 +610,7 @@ dialog[open]::backdrop {
 }
 
 @media (forced-colors: active) {
-	input[type="checkbox"] {
+	input:is([type="checkbox"], [type="radio"]) {
 		appearance: auto;
 	}
 	.slider {

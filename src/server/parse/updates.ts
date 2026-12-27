@@ -11,7 +11,7 @@ export const listUpdatesCmd: Record<PackageManager, Cmd> = {
 };
 
 export const applyUpdatesCmd: Record<PackageManager, Cmd> = {
-	apt: sh`export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get -y --with-new-pkgs -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade`,
+	apt: sh`export DEBIAN_FRONTEND=noninteractive; apt-get update && apt-get -y -o Dpkg::Use-Pty=0 --with-new-pkgs -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade`,
 	dnf: sh`dnf -y upgrade`,
 	pacman: sh`pacman -Syu --noconfirm`,
 	apk: sh`apk update && apk upgrade`,

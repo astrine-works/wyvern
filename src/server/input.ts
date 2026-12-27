@@ -139,6 +139,7 @@ export function email(v: string): string {
 	return v;
 }
 
+export const webOffers = ['nginx', 'caddy', 'apache'] as const satisfies WebKind[];
 export const webKinds = ['nginx', 'openresty', 'caddy', 'apache'] as const satisfies WebKind[];
 export const serviceActions = ['start', 'stop', 'restart', 'reload', 'enable', 'disable'] as const satisfies ServiceAction[];
 export const containerActions = ['start', 'stop', 'restart', 'pause', 'unpause', 'remove'] as const satisfies ContainerAction[];

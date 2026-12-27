@@ -36,7 +36,7 @@ export async function saveCrontab(h: Host, text: string) {
 	await h.ok(sh`crontab -`, { stdin: text === '' || text.endsWith('\n') ? text : `${text}\n` });
 }
 
-function manager(h: Host) {
+export function manager(h: Host) {
 	if (!h.caps?.pkg) throw new ApiError('unsupported', `Wyvern does not know the package manager on ${h.target.name}.`);
 	return h.caps.pkg;
 }
@@ -46,13 +46,16 @@ export async function listUpdates(h: Host): Promise<Update[]> {
 	return parseUpdates(pkg, await h.ok(listUpdatesCmd[pkg], { timeout: 120_000 }));
 }
 
+export const upgradeCmd = (h: Host) => detached(applyUpdatesCmd[manager(h)]);
 /**
- * The package manager runs in its own session with its output in a file, so losing the
+ * For package managers: runs in its own session with its output in a file, so losing the
  * connection halfway cannot kill it and leave packages half configured.
  */
-export function upgradeCmd(h: Host): Cmd {
-	const work = sh`{ ${applyUpdatesCmd[manager(h)]}; } >"$1/log" 2>&1; echo $? >"$1/tmp"; mv "$1/tmp" "$1/code"`;
-	return sh`d=$(mktemp -d /var/tmp/wyvern-upgrade.XXXXXX) || exit 1
+export function detached(cmd: Cmd): Cmd {
+	// a subshell, so that an exit in the command does not keep its code from being written
+	const work = sh`( ${cmd}
+) >"$1/log" 2>&1; echo $? >"$1/tmp"; mv "$1/tmp" "$1/code"`;
+	return sh`d=$(mktemp -d /var/tmp/wyvern-job.XXXXXX) || exit 1
 : >"$d/log"
 setsid sh -c ${work.toString()} sh "$d" </dev/null >/dev/null 2>&1 &
 tail -n +1 -f "$d/log" & t=$!

@@ -343,6 +343,14 @@ export interface WebServer {
 	certbot: boolean;
 	sites: Site[];
 }
+/** What can be installed on a server, and what to know before. */
+export interface WebInstall {
+	offers: { id: Exclude<WebKind, 'openresty'>; title: string; installed: boolean }[];
+	/** Programs on the ports that web servers use. */
+	taken: { port: number; process: string | null }[];
+	/** A firewall that may keep visitors out. */
+	firewall: boolean;
+}
 export interface SiteFile {
 	content: string;
 	hash: string;

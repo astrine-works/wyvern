@@ -55,6 +55,7 @@ const verbs: Record<string, string> = {
 	'alert.test': 'Sent a test alert to',
 	'alert.dismiss': 'Dismissed alert',
 	'alert.restore': 'Restored alert',
+	'site.install': 'Installed web server',
 	'site.save': 'Changed site',
 	'site.add': 'Added site',
 	'site.enable': 'Turned on site',

@@ -220,9 +220,16 @@ test('repos: find, commit, switch branch and deploy', async () => {
 });
 
 test('sites: create one, break its config, fix it and turn it off', async () => {
-	debian.exec('DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nginx >/dev/null 2>&1; systemctl start nginx');
 	const curl = () => debian.exec("bash -c 'exec 3<>/dev/tcp/127.0.0.1/80; printf \"GET / HTTP/1.0\\r\\nHost: shop.localhost\\r\\n\\r\\n\" >&3; cat <&3'");
 	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Sites' }).click();
+	await page.getByRole('button', { name: 'Install a web server' }).click();
+	await page.getByRole('dialog').getByRole('radio', { name: /^nginx/ }).click();
+	await sleep(300);
+	await shot('site-install');
+	await page.getByRole('dialog').getByRole('button', { name: 'Install', exact: true }).click();
+	await page.getByRole('button', { name: 'New site' }).waitFor({ timeout: 120_000 });
+	await page.getByText('Done', { exact: true }).waitFor();
+	await shot('site-installed');
 	await page.getByRole('button', { name: 'New site' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByLabel('Domains').fill('shop.localhost www.shop.example');

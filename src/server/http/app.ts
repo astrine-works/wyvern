@@ -541,6 +541,28 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		const web = (await body(c)).oneOf('server', input.webKinds);
 		return c.json({ loaded: await on(c, h, 'site.setup', web, () => sites.setupSites(h, web)) });
 	});
+	api.get('/servers/:id/sites/install', async (c) => c.json(await sites.installOptions(host(c))));
+	api.post('/servers/:id/sites/install', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const web = b.oneOf('server', input.webOffers);
+		const cmd = await sites.installCmd(h, web, b.bool('firewall'));
+		if (!h.elevated) await h.run(sh`true`, { sudo: true }); // asks for the password before the run starts
+		const run = panel.runs.start({
+			title: `Install ${web} on ${h.target.name}`,
+			script: `Install ${web} with ${h.caps?.pkg}`,
+			sudo: true,
+			hosts: [h],
+			cmd: () => cmd,
+			locale: false,
+			finished: (_, t) => {
+				panel.audit.add({ serverId: h.id, serverName: h.target.name, action: 'site.install', detail: web, ok: t.status === 'done', ip: c.get('ip') });
+				// so that the first site can be added right away. If it fails, "New site" offers it again
+				if (t.status === 'done') void sites.setupSites(h, web).catch(() => {});
+			},
+		});
+		return c.json(run);
+	});
 	api.post('/servers/:id/sites/test', async (c) => c.json({ message: await sites.testConfig(host(c), (await body(c)).oneOf('server', input.webKinds)) }));
 	api.post('/servers/:id/sites/certificate', async (c) => {
 		const h = host(c);

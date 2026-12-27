@@ -202,7 +202,7 @@ export function RepoState({ status: s }: { status: RepoStatus }) {
 
 // ---- adding ----
 
-function ServerSelect({ value, onChange }: { value: number; onChange: (id: number) => void }) {
+export function ServerSelect({ value, onChange }: { value: number; onChange: (id: number) => void }) {
 	const servers = useStore((s) => s.servers).filter(isUp);
 	return (
 		<Field label="Server">
@@ -216,7 +216,7 @@ function ServerSelect({ value, onChange }: { value: number; onChange: (id: numbe
 		</Field>
 	);
 }
-const useFirstServer = () => useState(useStore((s) => s.servers.find(isUp)?.id ?? 0));
+export const useFirstServer = () => useState(useStore((s) => s.servers.find(isUp)?.id ?? 0));
 
 const addRepos = () => showDialog<boolean>((close) => <FindRepos close={close} />);
 function FindRepos({ close }: { close: (added?: boolean) => void }) {

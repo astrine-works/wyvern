@@ -1,8 +1,9 @@
-import { ExternalLink, FolderOpen, Lock, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Download, ExternalLink, FolderOpen, Lock, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import type { Run, ServerView, Site, SiteFile, Tunnel, WebServer } from '../../shared/api.ts';
+import type { Run, ServerView, Site, SiteFile, Tunnel, WebInstall, WebServer } from '../../shared/api.ts';
 import { api, attempt, type Loaded, useLoad } from '../lib/api.ts';
 import { Link, navigate, useLocation } from '../lib/router.tsx';
+import { isUp, ServerSelect, useFirstServer } from '../pages/Repos.tsx';
 import { confirm, DialogForm, Field, showDialog, toast } from '../ui/dialogs.tsx';
 import { RunView } from '../ui/RunView.tsx';
 import { getState, useStore } from '../lib/store.ts';
@@ -33,10 +34,17 @@ export function Sites({ server: s }: { server: ServerView }) {
 	const base = `/servers/${s.id}/sites`;
 	const load = useLoad<WebServer[]>(base);
 	const { searchParams: q } = useLocation();
+	const [run, setRun] = useState<string | null>(null);
 	const open = load.data?.flatMap((w) => w.sites.filter((x) => w.id === q.get('server') && x.file === q.get('file')).map((site) => ({ w, site })))[0];
 	return (
 		<div className={`grid h-full ${open ? 'xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''}`}>
 			<div className="flex min-w-0 flex-col gap-3 overflow-auto p-3">
+				{s.caps?.sudo !== 'none' && (
+					<button type="button" className="btn btn-ghost self-end" onClick={async () => setRun((await installDialog(s.id)) ?? run)}>
+						<Download size={13} /> Install a web server
+					</button>
+				)}
+				{run && <Installing run={run} finished={load.reload} />}
 				<Loader load={load} serverId={s.id}>
 					{(all) =>
 						all.length ? (
@@ -57,11 +65,19 @@ export function Sites({ server: s }: { server: ServerView }) {
 /** The sites of every server. Opening one leads to its server. */
 export function SitesPage() {
 	const servers = useStore((s) => s.servers);
+	const [run, setRun] = useState<string | null>(null);
+	const [version, setVersion] = useState(0);
 	return (
 		<div className="flex flex-col gap-3 p-3">
-			<h1 className="px-1 text-base font-semibold">Sites</h1>
+			<div className="flex items-center px-1">
+				<h1 className="text-base font-semibold">Sites</h1>
+				<button type="button" className="btn ml-auto" disabled={!servers.some(isUp)} onClick={async () => setRun((await installDialog()) ?? run)}>
+					<Download size={13} /> Install a web server
+				</button>
+			</div>
+			{run && <Installing run={run} finished={() => setVersion((n) => n + 1)} />}
 			{servers.map((s) => (
-				<OnServer key={s.id} server={s} />
+				<OnServer key={`${s.id} ${version}`} server={s} />
 			))}
 			{!servers.length && (
 				<div className="panel">
@@ -72,7 +88,7 @@ export function SitesPage() {
 	);
 }
 function OnServer({ server: s }: { server: ServerView }) {
-	const up = s.state === 'online' || s.state === 'degraded';
+	const up = isUp(s);
 	const load = useLoad<WebServer[]>(up ? `/servers/${s.id}/sites` : null);
 	if (up && load.data?.length) return load.data.map((w) => <Web key={w.id} server={s} web={w} load={load} named />);
 	return (
@@ -87,6 +103,84 @@ function OnServer({ server: s }: { server: ServerView }) {
 				</div>
 			)}
 		</Section>
+	);
+}
+
+const Installing = ({ run, finished }: { run: string; finished: () => void }) => (
+	<Section title="Install" className="enter">
+		<RunView key={run} id={run} compact finished={finished} />
+	</Section>
+);
+
+const about: Record<WebInstall['offers'][number]['id'], string> = {
+	caddy: 'Gets HTTPS certificates by itself. The easiest to start with.',
+	nginx: 'Fast and everywhere, so most guides are written for it.',
+	apache: 'For apps that come with .htaccess files.',
+};
+const order = Object.keys(about);
+
+/** Resolves with the ID of the run that installs it. */
+const installDialog = (server?: number) => showDialog<string>((close) => <Install only={server} close={close} />);
+function Install({ only, close }: { only?: number; close: (run?: string) => void }) {
+	const [first, setServer] = useFirstServer();
+	const server = only ?? first;
+	const load = useLoad<WebInstall>(`/servers/${server}/sites/install`);
+	const free = load.data?.offers.filter((o) => !o.installed) ?? [];
+	return (
+		<DialogForm
+			title="Install a web server"
+			submit="Install"
+			disabled={!free.length}
+			onCancel={() => close()}
+			onSubmit={async (d) => {
+				const web = d.get('web');
+				if (!web) throw new Error('Choose one.');
+				close((await api.post<Run>(`/servers/${server}/sites/install`, { server: web, firewall: d.get('firewall') === 'on' })).id);
+			}}
+		>
+			{!only && <ServerSelect value={server} onChange={setServer} />}
+			<Loader load={load} serverId={server}>
+				{(o) => (
+					<>
+						<fieldset key={server} className="overflow-hidden rounded-lg border border-line py-1">
+							<legend className="sr-only">Web server</legend>
+							{o.offers
+								.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+								.map((x) => (
+									<label key={x.id} className={`flex items-start gap-2.5 px-3 py-2 ${x.installed ? 'text-muted' : 'hover:bg-raised'}`}>
+										<input type="radio" name="web" value={x.id} className="mt-0.5" disabled={x.installed} />
+										<span>
+											<span className="font-medium">{x.title}</span>
+											{x.installed && ' is installed'}
+											<span className="block text-xs text-muted">{about[x.id]}</span>
+										</span>
+									</label>
+								))}
+						</fieldset>
+						{o.taken.length > 0 && free.length > 0 && (
+							<p className="text-warn">
+								{o.taken.map((t) => `Port ${t.port} is used by ${t.process ?? 'another program'}`).join('. ')}. Two web servers cannot share a port, so a second one will probably not start until you change that.
+							</p>
+						)}
+						{o.firewall && free.length > 0 && (
+							<div>
+								<label className="flex items-center gap-2">
+									<input type="checkbox" name="firewall" /> Open ports 80 and 443 in the firewall
+								</label>
+								<p className="mt-1 text-xs text-muted">Visitors cannot reach your sites while a firewall blocks these.</p>
+							</div>
+						)}
+						<p className="text-xs text-muted">
+							OpenResty works too, but has{' '}
+							<a className="link" href="https://openresty.org/en/linux-packages.html" target="_blank" rel="noreferrer">
+								its own way to install
+							</a>
+							. Wyvern finds it once it is there.
+						</p>
+					</>
+				)}
+			</Loader>
+		</DialogForm>
 	);
 }
 

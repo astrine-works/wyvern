@@ -20,7 +20,7 @@ npx @astrine-works/wyvern        # starts the panel, prints a one-time setup lin
 - Open terminals with tabs, splits and `tmux`
 - Edit files, also as root, without losing their owner or mode
 - Control systemd services, processes, Docker containers and Compose projects
-- Manage websites in nginx, OpenResty, Caddy and Apache, with a tested config and automatic undo
+- Install nginx, Caddy or Apache, and manage websites in them and in OpenResty, with a tested config and automatic undo
 - Pull, commit and deploy git repos on your servers
 - Merge pull requests, handle issues and rerun checks on GitHub
 - Follow the journal, log files and container logs
