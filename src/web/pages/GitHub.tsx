@@ -6,6 +6,7 @@ import { ago, plural } from '../lib/format.ts';
 import { Link } from '../lib/router.tsx';
 import { useStore } from '../lib/store.ts';
 import { confirm, DialogForm, Field, showDialog } from '../ui/dialogs.tsx';
+import { SearchInput, Select } from '../ui/inputs.tsx';
 import { CopyBox, Empty, Loader, Section, Tabs, Tag } from '../ui/ui.tsx';
 import { cloneDialog, isUp, RepoTable } from './Repos.tsx';
 
@@ -95,7 +96,7 @@ function Repos({ account }: { account: Loaded<GitHubStatus> }) {
 	return (
 		<div className="flex flex-col gap-3">
 			<div className="flex flex-wrap items-center gap-2 px-1">
-				<input type="search" className="input max-w-70" placeholder="Filter repos" aria-label="Filter repos" value={query} onChange={(e) => setQuery(e.target.value)} />
+				<SearchInput label="Filter repos" className="max-w-70" value={query} onChange={setQuery} />
 				<button type="button" className="btn btn-ghost" disabled={refreshing} onClick={refresh}>
 					<RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} /> Refresh
 				</button>
@@ -277,13 +278,7 @@ function PullDialog({ repo, pull, close }: { repo: GitHubRepo; pull: GitHubPull;
 						{note && <p className="text-warn">{note}</p>}
 						{can && (
 							<Field label="How">
-								<select name="method" className="input">
-									{repo.merge.map((m) => (
-										<option key={m} value={m}>
-											{mergeNames[m]}
-										</option>
-									))}
-								</select>
+								<Select name="method" options={repo.merge.map((m) => [m, mergeNames[m]] as const)} />
 							</Field>
 						)}
 						<div className="flex gap-1">

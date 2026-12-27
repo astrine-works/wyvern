@@ -1,12 +1,11 @@
 import { ShieldAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
-import type { HostKey, ServerView } from '../../shared/api.ts';
+import type { HostKey, ScannedKey, ServerView } from '../../shared/api.ts';
 import { installCommand } from '../../shared/install.ts';
 import { api, attempt, type Failure } from '../lib/api.ts';
 import { Field } from '../ui/dialogs.tsx';
+import { PasswordInput } from '../ui/inputs.tsx';
 import { CopyBox, Section, Spinner, Tabs } from '../ui/ui.tsx';
-
-type Scanned = HostKey & { key: string };
 
 /** Everything that stands between a server and its first (or next) connection. */
 export function Connect({ server: s }: { server: ServerView }) {
@@ -51,7 +50,7 @@ export function Connect({ server: s }: { server: ServerView }) {
 
 const PasswordField = ({ user }: { user: string }) => (
 	<Field label={`Password of ${user}`}>
-		<input name="password" type="password" className="input max-w-70" autoComplete="off" required />
+		<PasswordInput name="password" className="max-w-70" autoComplete="off" required />
 	</Field>
 );
 
@@ -75,13 +74,13 @@ function Again({ server: s, password }: { server: ServerView; password: boolean 
 }
 
 function useScan(s: ServerView) {
-	const [found, setFound] = useState<Scanned | null>(null);
+	const [found, setFound] = useState<ScannedKey | null>(null);
 	const [error, setError] = useState('');
 	const scan = async () => {
 		setFound(null);
 		setError('');
 		try {
-			setFound(await api.post<Scanned>(`/servers/${s.id}/scan`));
+			setFound(await api.post<ScannedKey>(`/servers/${s.id}/scan`));
 		} catch (e) {
 			setError((e as Failure).message);
 		}
@@ -105,7 +104,7 @@ function Verify({ server: s, password }: { server: ServerView; password: boolean
 		const pw = new FormData(e.currentTarget).get('password');
 		setBusy(true);
 		await attempt(async () => {
-			await api.post(`/servers/${s.id}/host-key`, found);
+			await api.post(`/servers/${s.id}/host-key`, { ...found, wait: password });
 			if (password) await api.post(`/servers/${s.id}/install-key`, { password: pw });
 		});
 		setBusy(false);
@@ -128,6 +127,7 @@ function Verify({ server: s, password }: { server: ServerView; password: boolean
 							{s.host} presents this fingerprint. Compare it with the {found.type.replace('ssh-', '').toUpperCase()} line the command printed, or with the one your provider shows.
 						</p>
 						<Print k={found} />
+						{found.known && <p className="text-muted">You have confirmed this key before: it is in ~/.ssh/known_hosts on the machine that runs Wyvern.</p>}
 						{password && <PasswordField user={s.user} />}
 						<button type="submit" className="btn btn-primary" disabled={busy}>
 							It matches, connect

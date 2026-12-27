@@ -6,6 +6,7 @@ import { Link, navigate, useLocation } from './lib/router.tsx';
 import { setActivity, signedOut, useStore } from './lib/store.ts';
 import { liveSessions } from './lib/terminals.ts';
 import { AddServer } from './pages/AddServer.tsx';
+import { ConnectAll } from './pages/ConnectAll.tsx';
 import { AlertsPage } from './pages/Alerts.tsx';
 import { AuditPage } from './pages/Audit.tsx';
 import { Login, Setup } from './pages/Auth.tsx';
@@ -70,22 +71,22 @@ function Shell() {
 		signedOut();
 	};
 	return (
-		<div className="grid h-full grid-rows-[44px_minmax(0,1fr)] max-md:grid-rows-[44px_minmax(0,1fr)_48px] md:grid-cols-[216px_minmax(0,1fr)]">
+		<div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[44px_minmax(0,1fr)] max-md:grid-rows-[44px_minmax(0,1fr)_48px] md:grid-cols-[216px_minmax(0,1fr)]">
 			<header className="col-span-full flex items-center gap-3 border-b border-line px-4">
 				<Link href="/" className="flex shrink-0 items-center gap-2.5 text-base font-semibold md:w-50">
 					<img src="/icon.svg" alt="" width={20} height={20} /> wyvern
 				</Link>
-				<button type="button" onClick={openPalette} className="input flex h-7 min-w-0 max-w-90 items-center gap-2 px-2 text-muted hover:text-fg">
-					<Search size={13} className="shrink-0" /> <span className="truncate">Search or run</span>
-					<kbd className="ml-auto shrink-0 font-sans text-xs max-sm:hidden">Ctrl K</kbd>
-				</button>
-				<div className="ml-auto flex shrink-0 items-center gap-1">
+				<div className="flex min-w-0 flex-1 items-center justify-end gap-1 [&>.btn]:shrink-0">
 					{!live && (
-						<span role="status" className="mr-2 text-warn max-sm:hidden">
+						<span role="status" className="mr-2 shrink-0 text-warn max-sm:hidden">
 							Reconnecting to the panel
 						</span>
 					)}
 					<AlertsMenu />
+					<button type="button" onClick={openPalette} className="input mx-1 flex h-7 w-70 min-w-0 items-center gap-2 px-2 text-muted hover:text-fg">
+						<Search size={13} className="shrink-0" /> <span className="truncate">Search or run</span>
+						<kbd className="ml-auto shrink-0 font-sans text-xs max-sm:hidden">Ctrl K</kbd>
+					</button>
 					<Link href="/settings" className="btn btn-ghost" aria-label={`Settings for ${auth?.status === 'ok' ? auth.user : 'you'}`}>
 						<UserRound size={13} /> <span className="max-sm:hidden">{auth?.status === 'ok' && auth.user}</span>
 					</Link>
@@ -138,6 +139,8 @@ function Page({ path }: { path: string }): ReactNode {
 			return <Servers />;
 		case '/servers/new':
 			return <AddServer />;
+		case '/servers/connect':
+			return <ConnectAll />;
 		case '/sites':
 			return <SitesPage />;
 		case '/repos':

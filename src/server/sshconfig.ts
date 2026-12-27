@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -83,6 +84,26 @@ export function readSshConfig(known: (host: string, port: number, user: string |
 		} catch {}
 		return { ...e, keyUsable, exists: known(e.host, e.port, e.user) };
 	});
+}
+
+/** Whether a known_hosts file lists this key for this address. */
+export function inKnownHosts(text: string, host: string, port: number, key: string): boolean {
+	const name = port === 22 ? host.toLowerCase() : `[${host.toLowerCase()}]:${port}`;
+	return text.split('\n').some((line) => {
+		const [names, , listed] = line.trim().split(/\s+/); // lines with a marker such as @revoked never match
+		if (listed !== key) return false;
+		const [, scheme, salt, hash] = names!.split('|');
+		if (scheme === '1') return createHmac('sha1', Buffer.from(salt ?? '', 'base64')).update(name).digest('base64') === hash;
+		return names!.toLowerCase().split(',').includes(name);
+	});
+}
+/** Whether the panel's user has already confirmed this key with ssh. */
+export function knownHost(host: string, port: number, key: string): boolean {
+	try {
+		return inKnownHosts(readFileSync(join(homedir(), '.ssh', 'known_hosts'), 'utf8'), host, port, key);
+	} catch {
+		return false;
+	}
 }
 
 export function configKey(alias: string): KeyPair {

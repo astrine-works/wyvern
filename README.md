@@ -16,6 +16,7 @@ npx @astrine-works/wyvern        # starts the panel, prints a one-time setup lin
 
 ## What you can do
 
+- Add many servers from one pasted list, then update, reboot or run commands on any selection of them
 - Watch CPU, memory, disk, network and load, live and for the last 30 days
 - Open terminals with tabs, splits and `tmux`
 - Edit files, also as root, without losing their owner or mode

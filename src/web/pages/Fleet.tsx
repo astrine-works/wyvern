@@ -1,19 +1,26 @@
 import { Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { Alert, ConnState, ServerView } from '../../shared/api.ts';
 import { describeAudit } from './Audit.tsx';
 import { ago, duration, plural, rate } from '../lib/format.ts';
 import { Link } from '../lib/router.tsx';
-import { setViewed, useStore } from '../lib/store.ts';
-import { Empty, Level, rowKeys, Section, SeverityIcon, Sparkline, StateIcon, StateLine, Live, Swap } from '../ui/ui.tsx';
+import { matchesServer, setViewed, useStore } from '../lib/store.ts';
+import { SearchInput } from '../ui/inputs.tsx';
+import { Empty, Level, rowKeys, Section, SeverityIcon, type Sort, SortTh, Sparkline, StateIcon, StateLine, Live, Swap } from '../ui/ui.tsx';
 
 const MOST = 12;
+const FEW = 8; // up to here nobody needs a search field
 const trouble: ConnState[] = ['offline', 'auth-failed', 'hostkey-changed'];
+type Column = 'name' | 'cpu' | 'mem' | 'disk' | 'load' | 'uptime';
+const reading = (s: ServerView, key: Exclude<Column, 'name'>) => (s.sample ? ((key === 'load' ? s.sample.load[0] : s.sample[key]) ?? -1) : -1);
 
 export function Fleet() {
 	const servers = useStore((s) => s.servers);
 	const live = useStore((s) => s.live);
 	const [tag, setTag] = useState<string | null>(null);
+	const [states, setStates] = useState<ConnState[] | null>(null);
+	const [query, setQuery] = useState('');
+	const [sort, setSort] = useState<Sort<Column>>({ key: 'name', down: false });
 	const ids = servers.map((s) => s.id).join();
 	useEffect(() => {
 		setViewed(ids ? ids.split(',').map(Number) : []);
@@ -38,35 +45,52 @@ export function Fleet() {
 		);
 	}
 	const tags = [...new Set(servers.flatMap((s) => s.tags))].sort();
-	const shown = tag && tags.includes(tag) ? servers.filter((s) => s.tags.includes(tag)) : servers;
-	const count = (...states: ConnState[]) => servers.filter((s) => states.includes(s.state)).length;
+	const shown = servers.filter((s) => (!tag || !tags.includes(tag) || s.tags.includes(tag)) && (!states || states.includes(s.state)) && matchesServer(s, query));
+	const { key } = sort;
+	if (key !== 'name') shown.sort((a, b) => (sort.down ? reading(b, key) - reading(a, key) : reading(a, key) - reading(b, key)));
+	else if (sort.down) shown.reverse();
+	const count = (states: ConnState[]) => servers.filter((s) => states.includes(s.state)).length;
 	const updates = servers.reduce((n, s) => n + (s.updates ?? 0), 0);
 	const failed = servers.reduce((n, s) => n + (s.failedUnits?.length ?? 0), 0);
+	const groups: [ConnState[], string, string][] = [
+		[['online'], 'online', 'text-ok'],
+		[['degraded'], 'degraded', 'text-warn'],
+		[trouble, 'offline', 'text-crit'],
+		[['unverified', 'connecting'], 'waiting', 'text-muted'],
+	];
 	const summary = [
-		[count('online'), 'online', 'text-ok'],
-		[count('degraded'), 'degraded', 'text-warn'],
-		[count(...trouble), 'offline', 'text-crit'],
-		[count('unverified', 'connecting'), 'waiting', 'text-muted'],
-		[updates, updates === 1 ? 'update' : 'updates', ''],
-		[failed, failed === 1 ? 'failed unit' : 'failed units', 'text-warn'],
-	] as const;
+		...groups.map(([of, label, tone]) => [count(of), label, tone, of] as const),
+		[updates, updates === 1 ? 'update' : 'updates', '', null] as const,
+		[failed, failed === 1 ? 'failed unit' : 'failed units', 'text-warn', null] as const,
+	];
 
 	return (
 		<div className="flex flex-col gap-3 p-3">
 			<div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1">
-				{summary.map(
-					([n, label, tone], i) =>
-						(i === 0 || n > 0) && (
-							<span key={label} className="text-muted">
-								<span className={`font-semibold ${n ? tone || 'text-fg' : 'text-fg'}`}>
-									<Swap>{String(n)}</Swap>
-								</span>{' '}
-								{label}
-							</span>
-						),
-				)}
+				{summary.map(([n, label, tone, of], i) => {
+					if (i > 0 && n === 0) return null;
+					const text = (
+						<>
+							<span className={`font-semibold ${n ? tone || 'text-fg' : 'text-fg'}`}>
+								<Swap>{String(n)}</Swap>
+							</span>{' '}
+							{label}
+						</>
+					);
+					const on = of !== null && states?.[0] === of[0];
+					return of ? (
+						<button key={label} type="button" aria-pressed={on} title={on ? 'Show all servers' : 'Show only these'} onClick={() => setStates(on ? null : of)} className={`underline-offset-4 hover:text-fg ${on ? 'text-fg underline' : 'text-muted'}`}>
+							{text}
+						</button>
+					) : (
+						<span key={label} className="text-muted">
+							{text}
+						</span>
+					);
+				})}
+				{servers.length > FEW && <SearchInput label="Filter servers" className="ml-auto max-w-60" value={query} onChange={setQuery} />}
 				{tags.length > 0 && (
-					<div role="group" aria-label="Filter by tag" className="ml-auto flex flex-wrap gap-1">
+					<div role="group" aria-label="Filter by tag" className={`flex flex-wrap gap-1 ${servers.length > FEW ? '' : 'ml-auto'}`}>
 						{tags.map((t) => (
 							<button
 								key={t}
@@ -86,13 +110,25 @@ export function Fleet() {
 					<table className="grid-table" onKeyDown={rowKeys}>
 						<thead>
 							<tr>
-								<th>Name</th>
-								<th>CPU</th>
-								<th className="num">Memory</th>
-								<th className="num">Disk</th>
-								<th className="num">Load</th>
+								<SortTh column="name" sort={sort} onSort={setSort}>
+									Name
+								</SortTh>
+								<SortTh column="cpu" sort={sort} onSort={setSort} num className="">
+									CPU
+								</SortTh>
+								<SortTh column="mem" sort={sort} onSort={setSort} num>
+									Memory
+								</SortTh>
+								<SortTh column="disk" sort={sort} onSort={setSort} num>
+									Disk
+								</SortTh>
+								<SortTh column="load" sort={sort} onSort={setSort} num>
+									Load
+								</SortTh>
 								<th className="num max-lg:hidden">Network</th>
-								<th className="num">Uptime</th>
+								<SortTh column="uptime" sort={sort} onSort={setSort} num>
+									Uptime
+								</SortTh>
 							</tr>
 						</thead>
 						<tbody>
@@ -101,6 +137,7 @@ export function Fleet() {
 							))}
 						</tbody>
 					</table>
+					{!shown.length && <Empty>Nothing matches</Empty>}
 				</div>
 				<div className="flex flex-col gap-3">
 					<Attention />
@@ -111,7 +148,7 @@ export function Fleet() {
 	);
 }
 
-function Row({ server: s }: { server: ServerView }) {
+const Row = memo(function Row({ server: s }: { server: ServerView }) {
 	const m = s.sample;
 	return (
 		<tr>
@@ -147,7 +184,7 @@ function Row({ server: s }: { server: ServerView }) {
 			)}
 		</tr>
 	);
-}
+});
 
 function Attention() {
 	const alerts = useStore((s) => s.alerts).filter((a) => !a.dismissed);
@@ -175,7 +212,15 @@ function Attention() {
 					);
 				})}
 				{groups.length > MOST && <p className="px-3 py-1.5 text-muted">and {plural(groups.length - MOST, 'more server')}</p>}
-				{waiting.map((s) => (
+				{waiting.length > 2 && (
+					<Link href="/servers/connect" className={row}>
+						<StateIcon state="unverified" />
+						<span>
+							<span className="font-medium">{waiting.length} servers</span> <span className="text-muted">finish connecting</span>
+						</span>
+					</Link>
+				)}
+				{waiting.length <= 2 && waiting.map((s) => (
 					<Link key={s.id} href={`/servers/${s.id}`} className={row}>
 						<StateIcon state="unverified" />
 						<span>
@@ -183,7 +228,7 @@ function Attention() {
 						</span>
 					</Link>
 				))}
-				{reboot.map((s) => (
+				{reboot.slice(0, MOST).map((s) => (
 					<Link key={s.id} href={`/servers/${s.id}/system`} className={row}>
 						<SeverityIcon severity="warn" />
 						<span>
@@ -191,6 +236,7 @@ function Attention() {
 						</span>
 					</Link>
 				))}
+				{reboot.length > MOST && <p className="px-3 py-1.5 text-muted">and {plural(reboot.length - MOST, 'more server')} to restart</p>}
 			</div>
 		</Section>
 	);

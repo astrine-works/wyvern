@@ -4,6 +4,7 @@ import type { ServerView, Service, ServiceAction } from '../../shared/api.ts';
 import { api, attempt, useLoad } from '../lib/api.ts';
 import { Link, navigate, useLocation } from '../lib/router.tsx';
 import { confirm } from '../ui/dialogs.tsx';
+import { SearchInput } from '../ui/inputs.tsx';
 import { Empty, Loader, rowKeys, Section, Tabs } from '../ui/ui.tsx';
 
 type Filter = 'running' | 'failed' | 'all';
@@ -20,7 +21,7 @@ export function Services({ server: s }: { server: ServerView }) {
 			<div className="flex min-h-0 min-w-0 flex-col p-3">
 				<div className="mb-3 flex gap-2">
 					<Tabs label="Show" value={filter} onChange={setFilter} options={[['running', 'Running'], ['failed', 'Failed'], ['all', 'All']]} />
-					<input className="input max-w-60" type="search" placeholder="Filter services" aria-label="Filter services" value={query} onChange={(e) => setQuery(e.target.value)} />
+					<SearchInput label="Filter services" className="max-w-60" value={query} onChange={setQuery} />
 				</div>
 				<div className="panel min-h-0 overflow-auto">
 					<Loader load={load} serverId={s.id}>

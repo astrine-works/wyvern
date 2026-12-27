@@ -4,6 +4,7 @@ import { api } from '../lib/api.ts';
 import { navigate, useLocation } from '../lib/router.tsx';
 import { refreshAuth, useStore } from '../lib/store.ts';
 import { Field } from '../ui/dialogs.tsx';
+import { PasswordInput } from '../ui/inputs.tsx';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
 	return (
@@ -63,7 +64,7 @@ export function Login() {
 					<input name="name" className="input" autoComplete="username" required autoFocus />
 				</Field>
 				<Field label="Password">
-					<input name="password" type="password" className="input" autoComplete="current-password" required />
+					<PasswordInput name="password" autoComplete="current-password" required />
 				</Field>
 				<Code />
 				{message}
@@ -106,10 +107,10 @@ export function Setup() {
 					<input name="name" className="input" autoComplete="username" maxLength={64} required autoFocus />
 				</Field>
 				<Field label="Password" hint="At least 12 characters. It protects root on every server you add.">
-					<input name="password" type="password" className="input" autoComplete="new-password" minLength={12} required />
+					<PasswordInput name="password" autoComplete="new-password" minLength={12} required />
 				</Field>
 				<Field label="Repeat the password">
-					<input name="repeat" type="password" className="input" autoComplete="new-password" required />
+					<PasswordInput name="repeat" autoComplete="new-password" required />
 				</Field>
 				{!skipCode && (
 					<div className="mt-1 flex gap-3">

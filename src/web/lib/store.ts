@@ -13,9 +13,20 @@ export interface State {
 
 let state: State = { auth: null, live: false, version: '', servers: [], alerts: [], tunnels: [], activity: [] };
 const listeners = new Set<() => void>();
+let due: number | undefined;
+const tell = () => {
+	clearTimeout(due);
+	due = undefined;
+	listeners.forEach((l) => l());
+};
 const set = (next: Partial<State>) => {
 	state = { ...state, ...next };
-	listeners.forEach((l) => l());
+	tell();
+};
+/** For news about servers already on screen: with many of them it never stops, so it is drawn in batches. */
+const setSoon = (servers: ServerView[]) => {
+	state = { ...state, servers };
+	due ??= window.setTimeout(tell, 100);
 };
 
 export const getState = () => state;
@@ -30,7 +41,13 @@ export function useStore<T>(select: (s: State) => T): T {
 }
 export const useServer = (id: number) => useStore((s) => s.servers.find((x) => x.id === id));
 
-const byName = (a: ServerView, b: ServerView) => a.name.localeCompare(b.name, undefined, { numeric: true });
+const names = new Intl.Collator(undefined, { numeric: true });
+const byName = (a: ServerView, b: ServerView) => names.compare(a.name, b.name);
+/** Every word of the query has to appear somewhere in what is known about the server. */
+export function matchesServer(s: ServerView, query: string): boolean {
+	const text = `${s.name} ${s.user}@${s.host}:${s.port} ${s.tags.join(' ')} ${s.caps?.distro ?? ''} ${s.state}`.toLowerCase();
+	return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+}
 const eventListeners = new Set<(e: PanelEvent) => void>();
 /** Run output and other events that are too specific for the shared state. */
 export function onEvent(fn: (e: PanelEvent) => void): () => void {
@@ -44,13 +61,14 @@ function apply(e: PanelEvent) {
 			set({ live: true, version: e.version, servers: e.servers.sort(byName), alerts: e.alerts, tunnels: e.tunnels });
 			break;
 		case 'server':
-			set({ servers: [...state.servers.filter((s) => s.id !== e.server.id), e.server].sort(byName) });
+			if (state.servers.some((s) => s.id === e.server.id && s.name === e.server.name)) setSoon(state.servers.map((s) => (s.id === e.server.id ? e.server : s)));
+			else set({ servers: [...state.servers.filter((s) => s.id !== e.server.id), e.server].sort(byName) });
 			break;
 		case 'server-removed':
 			set({ servers: state.servers.filter((s) => s.id !== e.id) });
 			break;
 		case 'sample':
-			set({ servers: state.servers.map((s) => (s.id === e.id ? { ...s, sample: e.sample } : s)) });
+			setSoon(state.servers.map((s) => (s.id === e.id ? { ...s, sample: e.sample } : s)));
 			break;
 		case 'alerts':
 			set({ alerts: e.alerts });

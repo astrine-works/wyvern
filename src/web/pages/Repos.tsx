@@ -6,6 +6,7 @@ import { ago } from '../lib/format.ts';
 import { Link, navigate, useLocation } from '../lib/router.tsx';
 import { useStore } from '../lib/store.ts';
 import { askSudo, DialogForm, Field, showDialog } from '../ui/dialogs.tsx';
+import { Select } from '../ui/inputs.tsx';
 import { RunView } from '../ui/RunView.tsx';
 import { Empty, Loader, Section, Slider, StateLine, Swap } from '../ui/ui.tsx';
 import { GitHubRepos } from './GitHub.tsx';
@@ -206,13 +207,7 @@ export function ServerSelect({ value, onChange }: { value: number; onChange: (id
 	const servers = useStore((s) => s.servers).filter(isUp);
 	return (
 		<Field label="Server">
-			<select className="input" value={value} onChange={(e) => onChange(Number(e.target.value))}>
-				{servers.map((s) => (
-					<option key={s.id} value={s.id}>
-						{s.name}
-					</option>
-				))}
-			</select>
+			<Select value={value} onChange={onChange} options={servers.map((s) => [s.id, s.name] as const)} />
 		</Field>
 	);
 }

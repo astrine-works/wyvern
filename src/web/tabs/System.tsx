@@ -4,6 +4,7 @@ import type { Firewall, Run, ServerView, SystemInfo, Update } from '../../shared
 import { api, attempt, type Loaded, useLoad } from '../lib/api.ts';
 import { plural } from '../lib/format.ts';
 import { confirm } from '../ui/dialogs.tsx';
+import { Select } from '../ui/inputs.tsx';
 import { RunView } from '../ui/RunView.tsx';
 import { Loader, Section, Tag } from '../ui/ui.tsx';
 
@@ -158,18 +159,9 @@ function Ufw({ server: s }: { server: ServerView }) {
 							<p className="px-3 py-3 text-muted">Off. ufw shows its rules once it is on.</p>
 						)}
 						<form onSubmit={add} className="flex flex-wrap gap-2 border-t border-line p-3">
-							<select name="action" className="input w-24" aria-label="Action">
-								<option value="allow">Allow</option>
-								<option value="deny">Deny</option>
-								<option value="reject">Reject</option>
-								<option value="limit">Limit</option>
-							</select>
+							<Select name="action" className="w-24" aria-label="Action" options={[['allow', 'Allow'], ['deny', 'Deny'], ['reject', 'Reject'], ['limit', 'Limit']]} />
 							<input name="port" className="input w-24" placeholder="Port" aria-label="Port" required />
-							<select name="proto" className="input w-20" aria-label="Protocol">
-								<option value="tcp">tcp</option>
-								<option value="udp">udp</option>
-								<option value="any">both</option>
-							</select>
+							<Select name="proto" className="w-20" aria-label="Protocol" options={[['tcp', 'tcp'], ['udp', 'udp'], ['any', 'both']]} />
 							<input name="from" className="input w-40" placeholder="From anywhere" aria-label="From address" />
 							<button type="submit" className="btn">
 								Add rule

@@ -55,7 +55,7 @@ test('setup with password and authenticator', async () => {
 });
 
 test('add a server: key, command, fingerprint, online', async () => {
-	await page.getByRole('link', { name: 'Add a server' }).click();
+	await page.getByRole('link', { name: 'Add a server' }).click(); // on the empty fleet page
 	await page.getByLabel('Address', { exact: true }).fill('127.0.0.1');
 	await page.getByLabel('Port', { exact: true }).fill(String(debian.port));
 	await page.getByLabel('User', { exact: true }).fill('pw');
@@ -217,6 +217,77 @@ test('repos: find, commit, switch branch and deploy', async () => {
 	await sleep(300);
 	await shot('repo-deploy');
 	assert.equal(await page.evaluate(() => 'pwned' in window), false);
+});
+
+test('inputs: dropdown, number, required fields and search, by mouse and keyboard', async () => {
+	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Alerts' }).click();
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	const when = dialog.getByRole('combobox', { name: 'When', exact: true });
+	const rows = page.getByRole('option');
+	await when.click();
+	await sleep(300);
+	await shot('dropdown');
+	await rows.filter({ hasText: 'Load is high' }).click();
+	assert.equal(await when.innerText(), 'Load is high');
+	assert.equal(await when.getAttribute('aria-expanded'), 'false');
+	assert.equal(await dialog.getByLabel('Load per core').inputValue(), '2');
+
+	const marked = () => page.locator('[role=option][data-active]').innerText();
+	await when.press('ArrowDown');
+	assert.equal(await marked(), 'Load is high');
+	await when.press('End');
+	assert.equal(await marked(), 'A certificate runs out');
+	await when.press('Escape');
+	await dialog.waitFor(); // only the list closes
+	assert.equal(await when.innerText(), 'Load is high');
+	await when.press('m');
+	assert.equal(await marked(), 'Memory is high');
+	await when.press('Enter');
+	assert.equal(await when.innerText(), 'Memory is high');
+	await when.press(' ');
+	assert.equal(await when.getAttribute('aria-expanded'), 'true');
+	await when.click(); // the button closes its own list
+	assert.equal(await when.getAttribute('aria-expanded'), 'false');
+	await when.click();
+	await dialog.getByRole('heading').click(); // and so does a click elsewhere
+	assert.equal(await when.getAttribute('aria-expanded'), 'false');
+
+	const minutes = dialog.getByRole('spinbutton', { name: 'For at least this many minutes' });
+	const arrows = minutes.locator('xpath=..').locator('button');
+	await arrows.first().click();
+	await arrows.first().click();
+	await arrows.last().click();
+	assert.equal(await minutes.inputValue(), '1');
+	await minutes.fill('');
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await dialog.getByRole('alert').waitFor();
+	assert.equal(await minutes.evaluate((el) => el === document.activeElement), true);
+	await sleep(300);
+	await shot('required');
+	await minutes.fill('7');
+	assert.equal(await dialog.getByRole('alert').count(), 0);
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await page.getByText('Memory is at 95% or more').last().waitFor();
+	await dialog.waitFor({ state: 'detached' });
+
+	// a dropdown at the bottom of a small window opens upwards and stays inside
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await page.setViewportSize({ width: 380, height: 420 });
+	await sleep(200); // a resize closes the list
+	await when.click();
+	await sleep(300);
+	const box = (await page.getByRole('listbox').boundingBox())!;
+	assert.ok(box.y >= 0 && box.x >= 0 && box.y + box.height <= 420 && box.x + box.width <= 380, JSON.stringify(box));
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+	await page.goto(new URL('/servers/1/services', page.url()).href);
+	const search = page.getByLabel('Filter services');
+	await search.fill('ssh');
+	await page.getByRole('button', { name: 'Clear' }).click();
+	assert.equal(await search.inputValue(), '');
+	await page.goto(new URL('/sites', page.url()).href);
 });
 
 test('sites: create one, break its config, fix it and turn it off', async () => {

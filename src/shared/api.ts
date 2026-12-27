@@ -106,6 +106,25 @@ export interface NewServer {
 	configAlias?: string; // import the key named by this ~/.ssh/config entry
 }
 
+/** What a server answered with before anyone logged in. */
+export interface ScannedKey extends HostKey {
+	key: string; // base64
+	/** The user who runs the panel has connected to it before: the key is in ~/.ssh/known_hosts. */
+	known: boolean;
+}
+/** Many at once. With neither key option, every server gets a key of its own. */
+export interface NewServers {
+	servers: NewServer[];
+	privateKey?: string;
+	passphrase?: string;
+	sharedKey?: boolean; // one new key for all of them, so that one command works everywhere
+}
+/** For actions on many servers, where some can fail while others work. */
+export interface Refusal {
+	name: string;
+	message: string;
+}
+
 export interface SshConfigEntry {
 	alias: string;
 	host: string;
@@ -259,6 +278,7 @@ export interface RunTarget {
 export interface Run {
 	id: string;
 	title: string;
+	kind: 'script' | 'updates' | 'other'; // only the first two can be repeated from the outside
 	script: string;
 	sudo: boolean;
 	started: number;

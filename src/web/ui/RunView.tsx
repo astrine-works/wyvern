@@ -15,8 +15,10 @@ const looks: Record<RunStatus, { icon: typeof Ban; tone: string; label: string }
 	cancelled: { icon: Ban, tone: 'text-muted', label: 'Cancelled' },
 };
 
-/** Follows one run. `again` starts the same script on the given server. */
-export function RunView({ id, compact, finished, again }: { id: string; compact?: boolean; finished?: () => void; again?: (run: Run, serverId: number) => void }) {
+const missed = (t: RunTarget) => t.status === 'failed' || t.status === 'needs-sudo';
+
+/** Follows one run. `again` says how to repeat it on the given servers, if it can be. */
+export function RunView({ id, compact, finished, again }: { id: string; compact?: boolean; finished?: () => void; again?: (run: Run) => ((serverIds: number[]) => void) | undefined }) {
 	const [run, setRun] = useState<Run | null>(null);
 	const live = useStore((s) => s.live);
 	const done = useRef(finished);
@@ -46,6 +48,10 @@ export function RunView({ id, compact, finished, again }: { id: string; compact?
 	}, [id, live]);
 	if (!run) return <Spinner />;
 	const ok = run.targets.filter((t) => t.status === 'done').length;
+	const failed = run.targets.filter(missed);
+	const repeat = again?.(run);
+	// once nothing moves any more, what went wrong comes first
+	const targets = run.finished ? run.targets.toSorted((a, b) => Number(missed(b)) - Number(missed(a))) : run.targets;
 	return (
 		<div>
 			{!compact && (
@@ -54,6 +60,11 @@ export function RunView({ id, compact, finished, again }: { id: string; compact?
 					<span className="shrink-0 text-muted">
 						{ok} of {run.targets.length} done
 					</span>
+					{run.finished && failed.length > 1 && repeat && (
+						<button type="button" className="btn ml-auto" onClick={() => repeat(failed.map((t) => t.serverId))}>
+							Run again on the {failed.length} that failed
+						</button>
+					)}
 					{!run.finished && (
 						<button type="button" className="btn ml-auto" onClick={() => attempt(() => api.post(`/runs/${id}/cancel`))}>
 							Cancel
@@ -61,8 +72,8 @@ export function RunView({ id, compact, finished, again }: { id: string; compact?
 					)}
 				</div>
 			)}
-			{run.targets.map((t) => (
-				<Target key={t.serverId} target={t} open={compact || run.targets.length <= 3 || t.status === 'failed'} again={again && (() => again(run, t.serverId))} />
+			{targets.map((t) => (
+				<Target key={t.serverId} target={t} open={compact || run.targets.length <= 3 || (t.status === 'failed' && failed.length <= 5)} again={repeat && (() => repeat([t.serverId]))} />
 			))}
 		</div>
 	);

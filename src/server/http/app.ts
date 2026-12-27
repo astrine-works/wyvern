@@ -5,7 +5,8 @@ import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import type { AuthStatus, Channels, MetricsRange } from '../../shared/api.ts';
+import type { AuthStatus, Channels, MetricsRange, Refusal, ScannedKey } from '../../shared/api.ts';
+import { each } from '../../shared/each.ts';
 import { installScript } from '../../shared/install.ts';
 import * as containers from '../actions/containers.ts';
 import * as files from '../actions/files.ts';
@@ -23,7 +24,7 @@ import type { Panel } from '../panel.ts';
 import { cleanRemote } from '../parse/git.ts';
 import { fingerprint, type Host } from '../ssh/host.ts';
 import { Cmd, sh } from '../ssh/sh.ts';
-import { readSshConfig, configKey } from '../sshconfig.ts';
+import { configKey, knownHost, readSshConfig } from '../sshconfig.ts';
 import { generateKey, importKey } from '../store.ts';
 import { clientIp, guard, sameOrigin, securityHeaders } from './guard.ts';
 import { serveWeb } from './static.ts';
@@ -193,6 +194,27 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		panel.emit({ type: 'server', server: view });
 		return c.json(view);
 	});
+	api.post('/servers/bulk', async (c) => {
+		fresh(c);
+		const b = await body(c);
+		const list = b.list('servers', 500).map((s) => input.newServer(new Input(s)));
+		const shared = b.has('privateKey')
+			? importKey(b.text('privateKey', { max: 32_768, label: 'Private key' }), b.has('passphrase') ? b.text('passphrase', { max: 1024 }) : undefined)
+			: b.bool('sharedKey')
+				? generateKey()
+				: null;
+		const refused: Refusal[] = [];
+		for (const s of list) {
+			try {
+				const id = await act(c, null, 'server.add', `${s.name} (${s.user}@${s.host}:${s.port})`, () => store.add(s, shared ?? generateKey()));
+				engine.add(id);
+				panel.emit({ type: 'server', server: panel.view(id) });
+			} catch (e) {
+				refused.push({ name: s.name, message: toApiError(e).message });
+			}
+		}
+		return c.json(refused);
+	});
 	api.put('/servers/:id', async (c) => {
 		fresh(c);
 		const h = host(c);
@@ -212,17 +234,22 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		engine.remove(h.id);
 		return c.json({});
 	});
-	api.post('/servers/:id/scan', async (c) => c.json(await host(c).scan()));
+	api.post('/servers/:id/scan', async (c) => {
+		const h = host(c);
+		const found = await h.scan();
+		return c.json({ ...found, known: h.target.jumpId === null && knownHost(h.target.host, h.target.port, found.key) } satisfies ScannedKey);
+	});
 	api.post('/servers/:id/host-key', async (c) => {
 		const h = host(c);
-		if (store.hostKey(h.id)) fresh(c); // replacing a pinned key is how an impostor would get in
 		const b = await body(c);
 		const raw = Buffer.from(b.text('key', { max: 8192 }), 'base64');
+		const pinned = store.hostKey(h.id);
+		if (pinned && pinned.key !== raw.toString('base64')) fresh(c); // replacing a pinned key is how an impostor would get in
 		const type = b.text('type', { max: 64 });
 		if (raw.length < 32 || raw.subarray(4, 4 + raw.readUInt32BE(0)).toString('latin1') !== type) throw new ApiError('bad-request', 'That is not a host key.');
 		const pin = { type, key: raw.toString('base64'), fingerprint: fingerprint(raw) };
 		await on(c, h, 'hostkey.confirm', `${pin.type} ${pin.fingerprint}`, () => store.pin(h.id, pin));
-		h.start();
+		if (!b.bool('wait')) h.start(); // it waits when a password will install the key first
 		return c.json({});
 	});
 	api.post('/servers/:id/install-key', async (c) => {
@@ -387,6 +414,7 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		const run = await on(c, h, 'updates.install', '', () =>
 			panel.runs.start({
 				title: `Update packages on ${h.target.name}`,
+				kind: 'updates',
 				script: `Upgrade all packages with ${h.caps?.pkg}`,
 				sudo: true,
 				hosts: [h],
@@ -486,6 +514,7 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		const title = b.has('title') ? b.text('title', { max: 120 }) : script.trim().split('\n')[0]!.slice(0, 120);
 		const run = panel.runs.start({
 			title,
+			kind: 'script',
 			script,
 			sudo,
 			hosts,
@@ -493,6 +522,38 @@ export function createApp(panel: Panel, sockets: Sockets) {
 			locale: true,
 			finished: (h, t) =>
 				panel.audit.add({ serverId: h.id, serverName: h.target.name, action: 'run', detail: `${sudo ? 'as root: ' : ''}${script}`, ok: t.status === 'done', ip: c.get('ip') }),
+		});
+		return c.json(run);
+	});
+	/** One password for many servers. Each is asked only once, so a wrong one locks nobody out. */
+	api.post('/fleet/sudo', async (c) => {
+		const b = await body(c);
+		const password = b.text('password', { max: 1024, label: 'Password' });
+		const refused: (Refusal & { id: number })[] = [];
+		await each(panel.runs.hosts(b.list('serverIds', 1000).map(Number)), 20, async (h) => {
+			try {
+				await on(c, h, 'sudo.unlock', '', () => h.unlockSudo(password));
+			} catch (e) {
+				refused.push({ id: h.id, name: h.target.name, message: toApiError(e).message });
+			}
+		});
+		return c.json(refused);
+	});
+	api.post('/fleet/updates', async (c) => {
+		const hosts = panel.runs.hosts((await body(c)).list('serverIds', 1000).map(Number));
+		if (!hosts.length) throw new ApiError('bad-request', 'Choose at least one server.');
+		const run = panel.runs.start({
+			title: 'Update packages',
+			kind: 'updates',
+			script: 'Upgrade all packages',
+			sudo: true,
+			hosts,
+			cmd: system.upgradeCmd,
+			locale: false,
+			finished: (h, t) => {
+				panel.audit.add({ serverId: h.id, serverName: h.target.name, action: 'updates.install', detail: '', ok: t.status === 'done', ip: c.get('ip') });
+				void h.refreshFacts(true);
+			},
 		});
 		return c.json(run);
 	});

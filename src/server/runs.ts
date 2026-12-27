@@ -2,17 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import type { ClientChannel } from 'ssh2';
 import type { PanelEvent, Run, RunTarget } from '../shared/api.ts';
+import { each } from '../shared/each.ts';
 import { ApiError, toApiError } from './errors.ts';
 import type { Engine } from './ssh/engine.ts';
 import { type Host, hangUp } from './ssh/host.ts';
 import { type Cmd, untilStdinCloses } from './ssh/sh.ts';
 
-const PARALLEL = 10;
+const PARALLEL = 20;
 const KEEP = 50;
 const MAX_OUTPUT = 512 * 1024;
 
 interface Job {
 	title: string;
+	kind?: Run['kind'];
 	script: string;
 	sudo: boolean;
 	hosts: Host[];
@@ -53,6 +55,7 @@ export class Runs {
 		const run: Run = {
 			id: randomUUID(),
 			title: job.title,
+			kind: job.kind ?? 'other',
 			script: job.script,
 			sudo: job.sudo,
 			started: Date.now(),
@@ -65,11 +68,8 @@ export class Runs {
 			if (this.#runs.size <= KEEP) break;
 			if (r.run.finished) this.#runs.delete(id);
 		}
-		const queue = job.hosts.map((h, i) => [h, run.targets[i]!] as const);
-		const worker = async () => {
-			for (let next = queue.shift(); next; next = queue.shift()) await this.#one(job, entry, ...next);
-		};
-		void Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, worker)).then(() => {
+		const queue = job.hosts.map((h, i) => ({ h, t: run.targets[i]!, release: job.sudo ? h.holdSudo() : null }));
+		void each(queue, PARALLEL, ({ h, t, release }) => this.#one(job, entry, h, t).finally(release)).then(() => {
 			run.finished = Date.now();
 			for (const t of run.targets) this.#tell(run, t);
 		});

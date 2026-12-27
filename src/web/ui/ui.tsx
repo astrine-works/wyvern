@@ -1,4 +1,4 @@
-import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Copy, KeyRound, LoaderCircle, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ArrowUp, Circle, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Copy, KeyRound, LoaderCircle, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { Component, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import type { Alert, ConnState, ServerView } from '../../shared/api.ts';
 import { attempt, type Failure, type Loaded } from '../lib/api.ts';
@@ -165,7 +165,7 @@ export function CopyBox({ text, label }: { text: string; label: string }) {
 export function Section({ title, actions, children, className = '' }: { title: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
 	return (
 		<section className={`panel flex min-w-0 flex-col ${className}`}>
-			<header className="flex min-h-10 items-center gap-2 border-b border-line px-3 py-1.5">
+			<header className="flex min-h-10 items-center gap-2 border-b border-line px-3 py-1.5 max-sm:flex-wrap">
 				<h2 className="font-medium">{title}</h2>
 				<div className="ml-auto flex items-center gap-2">{actions}</div>
 			</header>
@@ -218,6 +218,23 @@ export const Help = ({ text }: { text: string }) => (
 		<CircleHelp size={13} />
 	</span>
 );
+
+export interface Sort<K> {
+	key: K;
+	down: boolean;
+}
+/** A column title that sorts by its column. `num` columns start with the highest. */
+export function SortTh<K extends string>({ column, sort, onSort, num, className = num ? 'num' : '', children }: { column: K; sort: Sort<K>; onSort: (s: Sort<K>) => void; num?: boolean; className?: string; children: ReactNode }) {
+	const on = sort.key === column;
+	return (
+		<th className={className} aria-sort={on ? (sort.down ? 'descending' : 'ascending') : 'none'}>
+			<button type="button" className="inline-flex items-center gap-1 hover:text-fg" onClick={() => onSort({ key: column, down: on ? !sort.down : num === true })}>
+				{children}
+				{on && (sort.down ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
+			</button>
+		</th>
+	);
+}
 
 /** Arrow keys move between rows; put data-row on the element that takes focus in each. */
 export function rowKeys(e: KeyboardEvent<HTMLElement>) {

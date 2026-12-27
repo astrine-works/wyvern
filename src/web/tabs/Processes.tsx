@@ -1,10 +1,10 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useState } from 'react';
 import type { Process, ServerView, Signal } from '../../shared/api.ts';
 import { api, attempt, useLoad } from '../lib/api.ts';
 import { bytes } from '../lib/format.ts';
 import { DialogForm, Field, showDialog } from '../ui/dialogs.tsx';
-import { Empty, Loader, rowKeys } from '../ui/ui.tsx';
+import { NumberInput, SearchInput, Select } from '../ui/inputs.tsx';
+import { Empty, Loader, rowKeys, type Sort, SortTh } from '../ui/ui.tsx';
 
 type Key = 'pid' | 'user' | 'cpu' | 'rss' | 'nice' | 'command';
 const columns: [Key, string, boolean][] = [
@@ -28,7 +28,7 @@ const signalNames: [Signal, string][] = [
 
 export function Processes({ server: s }: { server: ServerView }) {
 	const load = useLoad<Process[]>(`/servers/${s.id}/processes`, 3_000);
-	const [sort, setSort] = useState<{ key: Key; down: boolean }>({ key: 'cpu', down: true });
+	const [sort, setSort] = useState<Sort<Key>>({ key: 'cpu', down: true });
 	const [query, setQuery] = useState('');
 	const [kernel, setKernel] = useState(false);
 
@@ -50,17 +50,10 @@ export function Processes({ server: s }: { server: ServerView }) {
 			>
 				<p className="font-mono text-xs break-all text-muted">{p.command.slice(0, 600)}</p>
 				<Field label="Send a signal">
-					<select name="signal" className="input" defaultValue="TERM">
-						<option value="">None</option>
-						{signalNames.map(([v, label]) => (
-							<option key={v} value={v}>
-								{label}
-							</option>
-						))}
-					</select>
+					<Select name="signal" defaultValue="TERM" options={[['', 'None'], ...signalNames]} />
 				</Field>
 				<Field label="Nice value" hint="From -20, most urgent, to 19. Lowering it needs root.">
-					<input name="nice" type="number" min={-20} max={19} className="input" defaultValue={p.nice} required />
+					<NumberInput name="nice" min={-20} max={19} defaultValue={p.nice} required />
 				</Field>
 			</DialogForm>
 		));
@@ -68,7 +61,7 @@ export function Processes({ server: s }: { server: ServerView }) {
 	return (
 		<div className="flex h-full flex-col p-3">
 			<div className="mb-3 flex items-center gap-4">
-				<input className="input max-w-60" type="search" placeholder="Filter processes" aria-label="Filter processes" value={query} onChange={(e) => setQuery(e.target.value)} />
+				<SearchInput label="Filter processes" className="max-w-60" value={query} onChange={setQuery} />
 				<label className="flex items-center gap-2 text-muted">
 					<input type="checkbox" checked={kernel} onChange={(e) => setKernel(e.target.checked)} /> Kernel threads
 				</label>
@@ -88,12 +81,9 @@ export function Processes({ server: s }: { server: ServerView }) {
 								<thead>
 									<tr>
 										{columns.map(([key, label, num]) => (
-											<th key={key} className={num ? 'num' : key === 'command' ? 'wide' : ''} aria-sort={sort.key === key ? (sort.down ? 'descending' : 'ascending') : 'none'}>
-												<button type="button" className="inline-flex items-center gap-1 hover:text-fg" onClick={() => setSort({ key, down: sort.key === key ? !sort.down : num })}>
-													{label}
-													{sort.key === key && (sort.down ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
-												</button>
-											</th>
+											<SortTh key={key} column={key} sort={sort} onSort={setSort} num={num} className={num ? 'num' : key === 'command' ? 'wide' : ''}>
+												{label}
+											</SortTh>
 										))}
 									</tr>
 								</thead>

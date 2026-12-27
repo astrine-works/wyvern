@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Duplex } from 'node:stream';
 import ssh2, { type Client as SshClient, type ClientChannel, type ConnectConfig, type SFTPWrapper } from 'ssh2';
 import type { Caps, ConnState, HostKey, Sample } from '../../shared/api.ts';
+import { Slots } from '../../shared/each.ts';
 import { sha256 } from '../crypto.ts';
 import { ApiError, message } from '../errors.ts';
 import { parseProbe, probeCmd } from '../parse/probe.ts';
@@ -19,6 +20,8 @@ const SFTP_IDLE = 60_000;
 const SUDO_TTL = 5 * 60_000;
 const BACKOFF_MIN = 1_000;
 const BACKOFF_MAX = 60_000;
+/** Package managers are heavy, and servers often share one machine or one package mirror. */
+const updateChecks = new Slots(8);
 
 export interface PinnedKey extends HostKey {
 	key: string; // base64 of the raw public key
@@ -143,6 +146,7 @@ export class Host {
 	#sftpIdle: NodeJS.Timeout | null = null;
 	#sftpBusy = 0;
 	#sudo: { password: string; until: number; timer: NodeJS.Timeout } | null = null;
+	#sudoHolds = 0;
 	#waiters = new Set<() => void>();
 
 	constructor(id: number, deps: HostDeps, caps: Caps | null) {
@@ -678,7 +682,7 @@ export class Host {
 		await this.ready();
 		if (/[\n\r\0]/.test(password)) throw new ApiError('bad-request', 'That is not a valid password.');
 		this.forgetSudo();
-		const timer = setTimeout(() => this.forgetSudo(), SUDO_TTL);
+		const timer = setTimeout(() => this.#sudoHolds || this.forgetSudo(), SUDO_TTL);
 		this.#sudo = { password, until: Date.now() + SUDO_TTL, timer };
 		try {
 			await this.ok(sh`true`, { sudo: true });
@@ -687,6 +691,13 @@ export class Host {
 			throw e;
 		}
 		this.#deps.changed(this);
+	}
+	/** Keeps the password past its five minutes for a run that is waiting its turn. Call the result once. */
+	holdSudo(): () => void {
+		this.#sudoHolds++;
+		return () => {
+			if (--this.#sudoHolds === 0 && this.#sudo && this.#sudo.until <= Date.now()) this.forgetSudo();
+		};
 	}
 	forgetSudo() {
 		if (!this.#sudo) return;
@@ -716,7 +727,7 @@ export class Host {
 			}
 			if (withUpdates && this.caps?.pkg) {
 				const { pkg } = this.caps;
-				this.updates = parseUpdates(pkg, await this.ok(listUpdatesCmd[pkg], { timeout: 120_000 })).length;
+				this.updates = parseUpdates(pkg, await updateChecks.use(() => this.ok(listUpdatesCmd[pkg], { timeout: 120_000 }))).length;
 				const boot = await this.run(sh`[ -e /run/reboot-required ] || { [ -d /usr/lib/modules ] && [ -e /etc/arch-release ] && ! [ -d "/usr/lib/modules/$(uname -r)" ]; }`);
 				this.rebootRequired = boot.code === 0;
 			}

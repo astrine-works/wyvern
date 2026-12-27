@@ -8,6 +8,7 @@ import type { Store } from './store.ts';
 
 const DAY = 86_400_000;
 const MAX_WAITING = 200;
+const TOGETHER = 4; // from this many servers on, one message is for all of them
 const names: Record<keyof Channels, string> = { discord: 'Discord', ntfy: 'ntfy', webhook: 'Webhook' };
 
 type Condition = Pick<Alert, 'kind' | 'message' | 'severity'> & { key: string; minutes: number };
@@ -169,19 +170,26 @@ export class Alerts {
 		this.#queue(cleared, true);
 	}
 
-	/** One message per server and round, sent in order. A server reporting nonsense cannot crowd out the others. */
+	/**
+	 * One message per server and round, sent in order. A server reporting nonsense cannot crowd out the
+	 * others. When many change at once, as with a lost network, they share one.
+	 */
 	#queue(alerts: Alert[], resolved: boolean) {
-		for (const list of Map.groupBy(alerts, (a) => a.serverId).values()) {
+		const servers = [...Map.groupBy(alerts, (a) => a.serverId).values()];
+		for (const list of servers.length >= TOGETHER ? [servers] : servers.map((s) => [s])) {
 			if (this.#waiting >= MAX_WAITING) return console.error('Too many alerts are waiting to be sent. Dropping new ones.');
 			this.#waiting++;
 			this.#sending = this.#sending.then(() => this.#send(list, resolved)).finally(() => this.#waiting--);
 		}
 	}
 
-	async #send(alerts: Alert[], resolved: boolean) {
+	/** `servers` has the alerts of one server per entry. */
+	async #send(servers: Alert[][], resolved: boolean) {
 		const channels = this.channels();
-		const said = alerts.slice(0, 5).map((a) => a.message).join(', ') + (alerts.length > 5 ? ` and ${alerts.length - 5} more` : '');
-		const text = `${resolved ? 'Resolved: ' : ''}${alerts[0]!.serverName}: ${said}`;
+		const upTo = (max: number, list: string[], between: string) => list.slice(0, max).join(between) + (list.length > max ? ` and ${list.length - max} more` : '');
+		const lines = servers.map((alerts) => `${alerts[0]!.serverName}: ${upTo(servers.length > 1 ? 2 : 5, alerts.map((a) => a.message), ', ')}`);
+		const text = `${resolved ? 'Resolved: ' : ''}${lines.length > 1 ? `${lines.length} servers\n` : ''}${upTo(20, lines, '\n')}`.slice(0, 1900); // Discord takes 2000
+		const alerts = servers.flatMap((list) => list.slice(0, 20));
 		for (const kind of Object.keys(channels) as (keyof Channels)[]) {
 			if (!channels[kind]) continue;
 			for (let attempt = 0; ; attempt++) {

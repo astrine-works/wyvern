@@ -1,6 +1,8 @@
 import { cloneElement, type FormEvent, type ReactElement, type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import type { Refusal, ServerView } from '../../shared/api.ts';
 import { api } from '../lib/api.ts';
 import { getState } from '../lib/store.ts';
+import { PasswordInput } from './inputs.tsx';
 
 // ---- toasts ----
 
@@ -56,9 +58,22 @@ export function showDialog<T>(render: (close: (value?: T) => void) => ReactNode)
 	});
 }
 
+/** Replaces the browser's own bubble. A <Field> shows the message itself, other inputs get a toast. */
+function refused(e: Event) {
+	e.preventDefault();
+	const el = e.target;
+	if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || el.form?.querySelector('input:invalid, textarea:invalid') !== el) return;
+	el.focus();
+	if (!el.closest('.field')) toast(`${el.ariaLabel ?? 'Form'}: ${el.validationMessage}`, 'error');
+}
+
 export function Overlays() {
 	const dialogs = useSyncExternalStore(subscribe, () => open);
 	const messages = useSyncExternalStore(subscribe, () => toasts);
+	useEffect(() => {
+		document.addEventListener('invalid', refused, true);
+		return () => document.removeEventListener('invalid', refused, true);
+	}, []);
 	return (
 		<>
 			{dialogs.map((d) => (
@@ -80,7 +95,7 @@ export function Overlays() {
 			<div aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-90 max-w-[calc(100vw-2rem)] flex-col gap-2">
 				{messages.map((t) => (
 					<div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'} className={`${t.leaving ? 'leave' : 'lift'} pointer-events-auto flex gap-3 rounded-lg border border-line bg-raised px-3 py-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_6px_20px_rgb(0_0_0/0.45)]`}>
-						<span className="min-w-0 flex-1 break-words">
+						<span className="min-w-0 flex-1 break-words whitespace-pre-line">
 							{t.kind === 'error' && <span className="font-medium text-crit">Failed: </span>}
 							{t.text}
 						</span>
@@ -168,17 +183,27 @@ export function DialogForm({
 	);
 }
 
-/** The hint describes the control instead of becoming part of its name. */
-export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactElement<{ 'aria-describedby'?: string }> }) {
+/** The hint describes the control instead of becoming part of its name. So does what is wrong with its value. */
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactElement<{ id?: string; 'aria-describedby'?: string }> }) {
 	const id = useId();
+	const [error, setError] = useState('');
 	return (
-		<div className="flex flex-col gap-1">
-			<label className="flex flex-col gap-1">
-				<span className="field-label">{label}</span>
-				{hint ? cloneElement(children, { 'aria-describedby': id }) : children}
+		<div
+			className="field flex flex-col gap-1"
+			onInvalidCapture={(e) => (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && setError(e.target.validationMessage)}
+			onInput={() => setError('')}
+		>
+			<label htmlFor={id} className="field-label self-start">
+				{label}
 			</label>
+			{cloneElement(children, { id, 'aria-describedby': error ? `${id}-error` : hint ? `${id}-hint` : undefined })}
+			{error && (
+				<span id={`${id}-error`} role="alert" className="enter text-xs text-crit">
+					{error}
+				</span>
+			)}
 			{hint && (
-				<span id={id} className="text-xs text-muted">
+				<span id={`${id}-hint`} className="text-xs text-muted">
 					{hint}
 				</span>
 			)}
@@ -237,12 +262,51 @@ export const askReauth = once(async () => {
 			}}
 		>
 			<Field label="Wyvern password">
-				<input name="password" type="password" className="input" autoComplete="current-password" required autoFocus />
+				<PasswordInput name="password" autoComplete="current-password" required autoFocus />
 			</Field>
 		</DialogForm>
 	));
 	return ok === true;
 });
+
+/**
+ * Asks for the sudo password of every given server that needs one, all at once. Resolves with the
+ * servers that are ready, or undefined when the user cancels.
+ */
+export async function askSudoFor(ids: number[]): Promise<number[] | undefined> {
+	const locked = getState().servers.filter((s) => ids.includes(s.id) && s.caps?.sudo === 'password' && (s.sudoUntil ?? 0) < Date.now() + 30_000);
+	if (!locked.length) return ids;
+	const skipped = await showDialog<number[]>((close) => <SudoForMany servers={locked} close={close} />);
+	return skipped && ids.filter((id) => !skipped.includes(id));
+}
+function SudoForMany({ servers, close }: { servers: ServerView[]; close: (skipped?: number[]) => void }) {
+	const [left, setLeft] = useState(servers.map(({ id, name }) => ({ id, name })));
+	const [tried, setTried] = useState(false);
+	return (
+		<DialogForm
+			title="This needs root"
+			submit="Continue"
+			onCancel={() => close()}
+			onSubmit={async (d) => {
+				const refused = await api.post<(Refusal & { id: number })[]>('/fleet/sudo', { serverIds: left.map((s) => s.id), password: d.get('password') });
+				if (!refused.length) return close([]);
+				setLeft(refused);
+				setTried(true);
+				throw new Error(refused.length === 1 ? `${refused[0]!.name}: ${refused[0]!.message}` : `${refused.length} servers did not accept it.`);
+			}}
+		>
+			<p className="max-h-32 overflow-auto break-words text-muted">{left.map((s) => s.name).join(', ')}</p>
+			<Field label={left.length === 1 ? 'Sudo password' : `Sudo password for these ${left.length} servers`} hint="Kept in the panel's memory for 5 minutes, or until the last server had its turn. Never stored.">
+				<PasswordInput name="password" autoComplete="off" required autoFocus />
+			</Field>
+			{tried && (
+				<button type="button" className="btn btn-ghost self-start" onClick={() => close(left.map((s) => s.id))}>
+					Continue without {left.length === 1 ? 'it' : `these ${left.length}`}
+				</button>
+			)}
+		</DialogForm>
+	);
+}
 
 export const askSudo = once(async (id: number) => {
 	const server = getState().servers.find((s) => s.id === id);
@@ -257,7 +321,7 @@ export const askSudo = once(async (id: number) => {
 			}}
 		>
 			<Field label={`Sudo password for ${server?.user}@${server?.name}`} hint="Kept in the panel's memory for 5 minutes, never stored.">
-				<input name="password" type="password" className="input" autoComplete="off" required autoFocus />
+				<PasswordInput name="password" autoComplete="off" required autoFocus />
 			</Field>
 		</DialogForm>
 	));

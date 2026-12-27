@@ -1,9 +1,12 @@
 import { type FormEvent, useState } from 'react';
-import type { NewServer, ServerView, SshConfigEntry } from '../../shared/api.ts';
+import type { NewServer, NewServers, Refusal, ServerView, SshConfigEntry } from '../../shared/api.ts';
 import { api, attempt, useLoad } from '../lib/api.ts';
+import { plural } from '../lib/format.ts';
 import { navigate } from '../lib/router.tsx';
+import { parseServerList } from '../lib/serverList.ts';
 import { getState, useStore } from '../lib/store.ts';
 import { Field, toast } from '../ui/dialogs.tsx';
+import { PasswordInput, Select } from '../ui/inputs.tsx';
 import { Section, Tabs } from '../ui/ui.tsx';
 
 export function readServer(d: FormData): NewServer {
@@ -39,33 +42,40 @@ export function ServerFields({ server }: { server?: ServerView }) {
 			<Field label="Tags" hint="Separated by spaces. Run commands and alerts can target a tag.">
 				<input name="tags" className="input" defaultValue={server?.tags.join(' ')} placeholder="web production" />
 			</Field>
-			{others.length > 0 && (
-				<Field label="Connect through">
-					<select name="jump" className="input" defaultValue={server?.jumpId ?? ''}>
-						<option value="">Directly</option>
-						{others.map((s) => (
-							<option key={s.id} value={s.id}>
-								{s.name}
-							</option>
-						))}
-					</select>
-				</Field>
-			)}
+			{others.length > 0 && <JumpField server={server} />}
 		</>
 	);
 }
+function JumpField({ server }: { server?: ServerView }) {
+	const others = useStore((s) => s.servers).filter((s) => s.id !== server?.id);
+	return (
+		<Field label="Connect through">
+			<Select name="jump" defaultValue={String(server?.jumpId ?? '')} options={[['', 'Directly'], ...others.map((s) => [String(s.id), s.name] as const)]} />
+		</Field>
+	);
+}
+const OwnKey = () => (
+	<>
+		<Field label="Private key">
+			<textarea name="key" className="input font-mono text-xs" rows={6} required spellCheck={false} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
+		</Field>
+		<Field label="Passphrase" hint="Only if the key has one.">
+			<PasswordInput name="passphrase" autoComplete="off" />
+		</Field>
+	</>
+);
 
 export function AddServer() {
-	const [mode, setMode] = useState<'one' | 'config'>('one');
+	const [mode, setMode] = useState<'one' | 'many' | 'config'>('one');
 	return (
 		<div className="mx-auto max-w-130 p-4">
 			<div className="mb-4 flex items-center">
-				<h1 className="text-lg font-semibold">Add a server</h1>
+				<h1 className="text-lg font-semibold">{mode === 'one' ? 'Add a server' : 'Add servers'}</h1>
 				<div className="ml-auto">
-					<Tabs label="Source" value={mode} onChange={setMode} options={[['one', 'One server'], ['config', 'From ~/.ssh/config']]} />
+					<Tabs label="Source" value={mode} onChange={setMode} options={[['one', 'One'], ['many', 'Many'], ['config', 'From ~/.ssh/config']]} />
 				</div>
 			</div>
-			{mode === 'one' ? <One /> : <FromConfig />}
+			{mode === 'one' ? <One /> : mode === 'many' ? <Many /> : <FromConfig />}
 		</div>
 	);
 }
@@ -93,18 +103,74 @@ function One() {
 				<span className="font-medium">SSH key</span>
 				<Tabs label="SSH key" value={key} onChange={setKey} options={[['generate', 'Create one for this server'], ['import', 'Use my own']]} />
 			</div>
-			{key === 'import' && (
-				<>
-					<Field label="Private key">
-						<textarea name="key" className="input font-mono text-xs" rows={6} required spellCheck={false} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
-					</Field>
-					<Field label="Passphrase" hint="Only if the key has one.">
-						<input name="passphrase" type="password" className="input" autoComplete="off" />
-					</Field>
-				</>
-			)}
+			{key === 'import' && <OwnKey />}
 			<button type="submit" className="btn btn-primary mt-1 self-start" disabled={busy}>
 				Continue
+			</button>
+		</form>
+	);
+}
+
+const keyKinds = [['each', 'A new key for each server'], ['shared', 'One new key for all of them'], ['import', 'My own key']] as const;
+
+function Many() {
+	const existing = useStore((s) => s.servers);
+	const [text, setText] = useState('');
+	const [key, setKey] = useState<(typeof keyKinds)[number][0]>('each');
+	const [busy, setBusy] = useState(false);
+	const { servers, problems } = parseServerList(text);
+	const added = servers.filter((s) => !existing.some((e) => e.host === s.host && e.port === s.port));
+	const nameless = added.some((s) => s.user === null);
+	const submit = async (e: FormEvent<HTMLFormElement>) => {
+		e.preventDefault();
+		const d = new FormData(e.currentTarget);
+		const read = (k: string) => String(d.get(k) ?? '').trim();
+		const tags = read('tags').split(/[\s,]+/).filter(Boolean);
+		const body: NewServers = {
+			servers: added.map((s) => ({ ...s, user: s.user ?? read('user'), jumpId: read('jump') ? Number(read('jump')) : null, tags: [...s.tags, ...tags] })),
+			...(key === 'import' ? { privateKey: String(d.get('key')), ...(d.get('passphrase') ? { passphrase: String(d.get('passphrase')) } : {}) } : { sharedKey: key === 'shared' }),
+		};
+		setBusy(true);
+		const refused = await attempt(() => api.post<Refusal[]>('/servers/bulk', body));
+		setBusy(false);
+		if (!refused) return;
+		if (refused.length) toast(`${plural(refused.length, 'server')} not added. ${refused.slice(0, 3).map((r) => r.message).join(' ')}`, 'error');
+		if (refused.length < added.length) navigate('/servers/connect');
+	};
+	return (
+		<form onSubmit={submit} className="panel flex flex-col gap-3 p-4">
+			<Field label="Servers" hint="One per line: an address, or a name and an address. User, port and #tags are optional. CSV and Ansible inventories work too.">
+				<textarea className="input font-mono text-xs" rows={10} value={text} onChange={(e) => setText(e.target.value)} required autoFocus spellCheck={false} placeholder={'web-1 203.0.113.7 #web\nweb-2 root@203.0.113.8:2222 #web\ndb.example.com'} />
+			</Field>
+			{text.trim() && (
+				<div role="status" className="flex flex-col gap-1">
+					<p>
+						Found {plural(added.length, 'new server')}
+						{servers.length > added.length && <span className="text-muted">, {servers.length - added.length} already in Wyvern</span>}
+					</p>
+					{problems.length > 0 && (
+						<p className="text-warn">
+							{plural(problems.length, 'line')} not understood: {problems.slice(0, 3).join('; ')}
+							{problems.length > 3 && ` and ${problems.length - 3} more`}
+						</p>
+					)}
+				</div>
+			)}
+			{nameless && (
+				<Field label="User" hint="For the servers that do not name one.">
+					<input name="user" className="input" required autoCapitalize="off" spellCheck={false} />
+				</Field>
+			)}
+			<Field label="Tags for all of them">
+				<input name="tags" className="input" placeholder="production" />
+			</Field>
+			{existing.length > 0 && <JumpField />}
+			<Field label="SSH key" hint={key === 'each' ? 'Safest. Wyvern installs them with a password in the next step.' : key === 'shared' ? 'Then the same command works on every server.' : 'It must already be able to log in to all of them.'}>
+				<Select value={key} onChange={setKey} options={keyKinds} />
+			</Field>
+			{key === 'import' && <OwnKey />}
+			<button type="submit" className="btn btn-primary mt-1 self-start" disabled={busy || !added.length}>
+				Add {added.length ? plural(added.length, 'server') : 'servers'}
 			</button>
 		</form>
 	);
@@ -145,7 +211,7 @@ function FromConfig() {
 			if (await attempt(() => api.post<ServerView>('/servers', body))) added++;
 		}
 		setBusy(false);
-		if (added) navigate('/servers');
+		if (added) navigate('/servers/connect');
 	};
 	return (
 		<Section title="Hosts on the panel's machine">
@@ -153,6 +219,9 @@ function FromConfig() {
 			{load.data && !entries.length && <p className="p-4 text-muted">~/.ssh/config is empty or missing on the machine that runs Wyvern.</p>}
 			{entries.length > 0 && (
 				<>
+					<label className="flex items-center gap-3 border-b border-line px-3 py-2">
+						<input type="checkbox" disabled={busy} checked={entries.every((e) => e.exists || chosen.has(e.alias))} onChange={(e) => setChosen(new Set(e.target.checked ? entries.filter((x) => !x.exists).map((x) => x.alias) : []))} /> All
+					</label>
 					<ul className="py-1">
 						{entries.map((e) => (
 							<li key={e.alias}>

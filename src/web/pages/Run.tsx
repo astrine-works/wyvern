@@ -4,10 +4,12 @@ import type { Run, Snippet } from '../../shared/api.ts';
 import { api, attempt, useLoad } from '../lib/api.ts';
 import { ago, plural } from '../lib/format.ts';
 import { navigate, useLocation } from '../lib/router.tsx';
-import { useStore } from '../lib/store.ts';
-import { confirm, prompt } from '../ui/dialogs.tsx';
+import { matchesServer, useStore } from '../lib/store.ts';
+import { askSudoFor, confirm, prompt } from '../ui/dialogs.tsx';
+import { SearchInput } from '../ui/inputs.tsx';
 import { RunView } from '../ui/RunView.tsx';
 import { Empty, Section, StateIcon, Swap } from '../ui/ui.tsx';
+import { updateServers } from './Servers.tsx';
 
 export function RunPage() {
 	const servers = useStore((s) => s.servers);
@@ -16,7 +18,8 @@ export function RunPage() {
 	const runId = q.get('run');
 	const snippets = useLoad<Snippet[]>('/snippets');
 	const runs = useLoad<Run[]>('/runs');
-	const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
+	const [chosen, setChosen] = useState<ReadonlySet<number>>(() => new Set(q.get('servers')?.split(',').map(Number)));
+	const [query, setQuery] = useState('');
 	const [script, setScript] = useState('');
 	const [sudo, setSudo] = useState(false);
 	const snippet = snippets.data?.find((s) => s.id === snippetId);
@@ -34,7 +37,9 @@ export function RunPage() {
 		setChosen(next);
 	};
 	const targets = servers.filter((s) => chosen.has(s.id));
+	const listed = servers.filter((s) => matchesServer(s, query));
 	const start = async (body: { script: string; sudo: boolean; serverIds: number[]; title?: string }) => {
+		if (body.sudo && !(await askSudoFor(body.serverIds))) return;
 		const r = await attempt(() => api.post<Run>('/runs', body));
 		if (!r) return;
 		navigate(`/run?run=${r.id}`);
@@ -65,7 +70,7 @@ export function RunPage() {
 				<Section
 					title="Servers"
 					actions={
-						<button type="button" className="btn btn-ghost" onClick={() => toggle(servers.map((s) => s.id))}>
+						<button type="button" className="btn btn-ghost" onClick={() => toggle(listed.map((s) => s.id))}>
 							All
 						</button>
 					}
@@ -83,8 +88,13 @@ export function RunPage() {
 							})}
 						</div>
 					)}
+					{servers.length > 8 && (
+						<div className="border-b border-line p-2">
+							<SearchInput label="Filter servers" value={query} onChange={setQuery} />
+						</div>
+					)}
 					<ul className="max-h-80 overflow-auto py-1">
-						{servers.map((s) => (
+						{listed.map((s) => (
 							<li key={s.id}>
 								<label className="flex items-center gap-2 px-3 py-1 hover:bg-raised">
 									<input type="checkbox" checked={chosen.has(s.id)} onChange={() => toggle([s.id])} />
@@ -158,7 +168,7 @@ export function RunPage() {
 				</form>
 				{runId && (
 					<div className="panel overflow-hidden">
-						<RunView key={runId} id={runId} finished={runs.reload} again={(r, id) => void start({ script: r.script, sudo: r.sudo, serverIds: [id], title: r.title })} />
+						<RunView key={runId} id={runId} finished={runs.reload} again={(r) => (r.kind === 'updates' ? updateServers : r.kind === 'script' ? (serverIds) => void start({ script: r.script, sudo: r.sudo, serverIds, title: r.title }) : undefined)} />
 					</div>
 				)}
 				<Section title="Recent runs">

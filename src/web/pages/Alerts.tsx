@@ -5,6 +5,7 @@ import { api, attempt, useLoad } from '../lib/api.ts';
 import { useStore } from '../lib/store.ts';
 import { dismissAlerts } from '../ui/AlertsMenu.tsx';
 import { confirm, DialogForm, Field, showDialog } from '../ui/dialogs.tsx';
+import { NumberInput, Select } from '../ui/inputs.tsx';
 import { Loader, Section, SeverityIcon, Tag } from '../ui/ui.tsx';
 
 const kinds: Record<AlertKind, { label: string; unit: string | null; standard: number; say: (r: AlertRule) => string }> = {
@@ -107,6 +108,7 @@ function Dismissed() {
 function RuleForm({ rule, save, close }: { rule?: AlertRule; save: (r: Omit<AlertRule, 'id'>) => Promise<void>; close: () => void }) {
 	const [kind, setKind] = useState<AlertKind>(rule?.kind ?? 'disk');
 	const { unit, standard } = kinds[kind];
+	const kindNames = (Object.keys(kinds) as AlertKind[]).map((k) => [k, kinds[k].label] as const);
 	return (
 		<DialogForm
 			title={rule ? 'Edit rule' : 'Add a rule'}
@@ -119,21 +121,15 @@ function RuleForm({ rule, save, close }: { rule?: AlertRule; save: (r: Omit<Aler
 			}}
 		>
 			<Field label="When">
-				<select className="input" value={kind} onChange={(e) => setKind(e.target.value as AlertKind)}>
-					{Object.entries(kinds).map(([k, v]) => (
-						<option key={k} value={k}>
-							{v.label}
-						</option>
-					))}
-				</select>
+				<Select value={kind} onChange={setKind} options={kindNames} />
 			</Field>
 			{unit && (
 				<Field label={unit}>
-					<input key={kind} name="threshold" type="number" min={kind === 'load' ? 1 : 0} max={kind === 'disk' || kind === 'memory' ? 100 : 1000} className="input" defaultValue={rule?.kind === kind ? rule.threshold : standard} required />
+					<NumberInput key={kind} name="threshold" min={kind === 'load' ? 1 : 0} max={kind === 'disk' || kind === 'memory' ? 100 : 1000} defaultValue={rule?.kind === kind ? rule.threshold : standard} required />
 				</Field>
 			)}
 			<Field label="For at least this many minutes" hint="0 alerts at once.">
-				<input name="minutes" type="number" min={0} max={1440} className="input" defaultValue={rule?.minutes ?? 0} required />
+				<NumberInput name="minutes" min={0} max={1440} defaultValue={rule?.minutes ?? 0} required />
 			</Field>
 			<Field label="Only servers with this tag" hint="Leave empty for all servers.">
 				<input name="tag" className="input" defaultValue={rule?.tag ?? ''} />

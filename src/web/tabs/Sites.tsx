@@ -1,5 +1,5 @@
 import { Download, ExternalLink, FolderOpen, Lock, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Run, ServerView, Site, SiteFile, Tunnel, WebInstall, WebServer } from '../../shared/api.ts';
 import { api, attempt, type Loaded, useLoad } from '../lib/api.ts';
 import { Link, navigate, useLocation } from '../lib/router.tsx';
@@ -67,6 +67,8 @@ export function SitesPage() {
 	const servers = useStore((s) => s.servers);
 	const [run, setRun] = useState<string | null>(null);
 	const [version, setVersion] = useState(0);
+	const [without, setWithout] = useState<ReadonlySet<number>>(new Set());
+	const empty = servers.filter((s) => without.has(s.id));
 	return (
 		<div className="flex flex-col gap-3 p-3">
 			<div className="flex items-center px-1">
@@ -77,8 +79,25 @@ export function SitesPage() {
 			</div>
 			{run && <Installing run={run} finished={() => setVersion((n) => n + 1)} />}
 			{servers.map((s) => (
-				<OnServer key={`${s.id} ${version}`} server={s} />
+				<OnServer
+					key={`${s.id} ${version}`}
+					server={s}
+					found={(any) =>
+						setWithout((old) => {
+							if (old.has(s.id) !== any) return old;
+							const next = new Set(old);
+							if (any) next.delete(s.id);
+							else next.add(s.id);
+							return next;
+						})
+					}
+				/>
 			))}
+			{empty.length > 0 && (
+				<Section title="Without a web server">
+					<p className="px-3 py-3 text-muted">No nginx, OpenResty, Caddy or Apache was found on {empty.map((s) => s.name).join(', ')}.</p>
+				</Section>
+			)}
 			{!servers.length && (
 				<div className="panel">
 					<Empty>Add a server first. Its websites then show up here.</Empty>
@@ -87,15 +106,18 @@ export function SitesPage() {
 		</div>
 	);
 }
-function OnServer({ server: s }: { server: ServerView }) {
+function OnServer({ server: s, found }: { server: ServerView; found: (any: boolean) => void }) {
 	const up = isUp(s);
 	const load = useLoad<WebServer[]>(up ? `/servers/${s.id}/sites` : null);
-	if (up && load.data?.length) return load.data.map((w) => <Web key={w.id} server={s} web={w} load={load} named />);
+	const any = !up || load.data === undefined || load.data.length > 0;
+	useEffect(() => found(any), [any]);
+	if (!any) return null; // named together with the others
+	if (up && load.data) return load.data.map((w) => <Web key={w.id} server={s} web={w} load={load} named />);
 	return (
 		<Section title={s.name}>
 			{up ? (
 				<Loader load={load} serverId={s.id}>
-					{() => <p className="px-3 py-3 text-muted">No nginx, OpenResty, Caddy or Apache was found here.</p>}
+					{() => null}
 				</Loader>
 			) : (
 				<div className="px-3 py-3">

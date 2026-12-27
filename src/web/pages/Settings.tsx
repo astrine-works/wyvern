@@ -3,6 +3,7 @@ import { api, attempt, useLoad } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { useStore } from '../lib/store.ts';
 import { DialogForm, Field, showDialog, toast } from '../ui/dialogs.tsx';
+import { PasswordInput } from '../ui/inputs.tsx';
 import { Loader, Section } from '../ui/ui.tsx';
 
 const browser = (agent: string) => {
@@ -29,10 +30,10 @@ export function SettingsPage() {
 				}}
 			>
 				<Field label="New password" hint="At least 12 characters.">
-					<input name="password" type="password" className="input" autoComplete="new-password" minLength={12} required autoFocus />
+					<PasswordInput name="password" autoComplete="new-password" minLength={12} required autoFocus />
 				</Field>
 				<Field label="Repeat it">
-					<input name="repeat" type="password" className="input" autoComplete="new-password" required />
+					<PasswordInput name="repeat" autoComplete="new-password" required />
 				</Field>
 			</DialogForm>
 		));

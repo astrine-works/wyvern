@@ -14,6 +14,44 @@ that an entry names is used if it has no passphrase. Otherwise the server gets a
 
 Each server you add still shows its host key once, for you to confirm.
 
+## Many at once
+
+Choose **Many** and paste a list, one server per line. All of these work, also mixed:
+
+```
+203.0.113.7
+root@203.0.113.8:2222
+web-1 203.0.113.9 #web #eu
+web-2,203.0.113.10,22,root
+ssh root@203.0.113.11 -p 2222
+```
+
+An Ansible inventory in INI form works too, and its groups become tags.
+
+Next you pick the SSH key:
+
+| Key | When |
+|---|---|
+| A new key for each server | safest, and Wyvern installs them all if you type the password once |
+| One new key for all of them | you want one command to put in cloud-init or your own scripts |
+| My own key | it can already log in everywhere |
+
+Then **Connect servers** lists every server with its host key. Check the fingerprints there, or at least
+a few of them, and connect them all with one button. Keys marked **known** are in `~/.ssh/known_hosts`
+on the machine that runs Wyvern, so you have confirmed them before. Servers with another password or
+without an answer stay in the list, so you can try them again.
+
+## Managing many
+
+- **Servers** filters by name, address, tag and state. Tick some or all of them to run a command,
+  install updates, change tags, reboot or remove.
+- If root needs a password, you type it once for all of them. The ones it does not fit are asked for
+  separately.
+- After a run, the servers where it failed come first, and one button repeats it on just those.
+- If many servers go away at the same moment, you get one message instead of one for each.
+
+A test with 75 servers is part of Wyvern. Watching all of them live takes about 2% of one CPU core.
+
 ## Servers behind a jump host
 
 Add the jump host first. Then pick it under **Connect through** when you add the server behind it.

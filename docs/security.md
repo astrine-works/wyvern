@@ -30,8 +30,9 @@ run it on a machine you trust, and keep it and Node up to date.
 | Lockouts | a refused login is not repeated, so tools like fail2ban do not block the panel |
 | Questions afterwards | every action is recorded in a log that Wyvern cannot change |
 
-Your sudo password is sent only when `sudo` asks for it. It is kept in memory for five minutes and is
-never written to disk, to the log or to a command line.
+Your sudo password is sent only when `sudo` asks for it. It is kept in memory for five minutes, or
+until a run on many servers has reached the last one. It is never written to disk, to the log or to a
+command line. If you enter one password for many servers, each of them gets to see it.
 
 ## What it does not do
 

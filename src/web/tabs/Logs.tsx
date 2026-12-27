@@ -4,6 +4,7 @@ import type { ServerView, StreamControl, StreamStatus } from '../../shared/api.t
 import { Failure } from '../lib/api.ts';
 import { navigate, useLocation } from '../lib/router.tsx';
 import { wsUrl } from '../lib/store.ts';
+import { SearchInput } from '../ui/inputs.tsx';
 import { Empty, Problem, Spinner, Swap, Tabs } from '../ui/ui.tsx';
 
 const KEEP = 5_000;
@@ -132,7 +133,7 @@ function Stream({ server: s, query }: { server: ServerView; query: string }) {
 	return (
 		<>
 			<div className="flex items-center gap-2 border-b border-line px-3 py-2">
-				<input type="search" className="input max-w-60" placeholder="Filter lines" aria-label="Filter lines" value={filter} onChange={(e) => setFilter(e.target.value)} />
+				<SearchInput label="Filter lines" className="max-w-60" value={filter} onChange={setFilter} />
 				{needle && <span className="text-muted">{found.length} of {lines.length}</span>}
 				<div className="ml-auto flex items-center gap-2">
 					{ended ? (

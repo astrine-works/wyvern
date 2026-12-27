@@ -5,6 +5,7 @@ import { api, attempt } from '../lib/api.ts';
 import { dateTime } from '../lib/format.ts';
 import { Link } from '../lib/router.tsx';
 import { onEvent, useStore } from '../lib/store.ts';
+import { Select } from '../ui/inputs.tsx';
 import { Empty, Spinner } from '../ui/ui.tsx';
 
 const verbs: Record<string, string> = {
@@ -110,14 +111,7 @@ export function AuditPage() {
 		<div className="p-3">
 			<div className="mb-3 flex items-center gap-3 px-1">
 				<h1 className="text-base font-semibold">Audit log</h1>
-				<select aria-label="Server" className="input ml-auto w-44" value={server} onChange={(e) => setServer(e.target.value)}>
-					<option value="">All servers</option>
-					{servers.map((s) => (
-						<option key={s.id} value={s.id}>
-							{s.name}
-						</option>
-					))}
-				</select>
+				<Select aria-label="Server" className="ml-auto w-44" value={server} onChange={setServer} options={[['', 'All servers'], ...servers.map((s) => [String(s.id), s.name] as const)]} />
 			</div>
 			{!entries ? (
 				<Spinner />

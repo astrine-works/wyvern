@@ -370,7 +370,7 @@ function Deploy({ server: s, path, saved, status, reload }: { server: ServerView
 			</Section>
 			{run && (
 				<Section title="Output" className="enter">
-					<RunView key={run} id={run} compact finished={reload} again={() => void deploy()} />
+					<RunView key={run} id={run} compact finished={reload} again={() => () => void deploy()} />
 				</Section>
 			)}
 		</div>
