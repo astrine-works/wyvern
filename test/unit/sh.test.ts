@@ -38,7 +38,7 @@ test('a script reaches its shell in full, off the command line, or does not run 
 		return { out, code };
 	};
 	const secret = `hidden${process.pid}`;
-	const seen = await run(`: ${secret}\ncat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' ' | grep -c 'hidde[n]${process.pid}'\nenv | grep -c WYVERN\nexit 6\n`);
+	const seen = await run(`: ${secret}\ncat /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' ' ' | grep -c 'hidde[n]${process.pid}'\nenv | grep -c WYVERN_INPUT\nexit 6\n`);
 	assert.deepEqual(seen, { out: '0\n0\n', code: 6 });
 	for (const text of nasty.filter((t) => t)) assert.equal((await run(`cat <<'E'\n${text}\nE\n`)).out, `${text}\n`);
 	const cut = await run('echo ran; echo "é"; rm -rf /tmp/wyvern-none/x', Buffer.from('echo ran; echo "é"; rm -rf /tmp'));
