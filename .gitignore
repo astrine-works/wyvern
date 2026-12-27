@@ -3,4 +3,3 @@ dist
 *.tgz
 .dev-data
 test/ui/out
-PLAN.md
