@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { type Browser, chromium, type Page } from 'playwright';
 import { totp } from '../../src/server/crypto.ts';
-import { PASSWORD, Target, TestPanel, until } from '../harness.ts';
+import { PASSWORD, sleep, Target, TestPanel, until } from '../harness.ts';
 
 const out = 'test/ui/out';
 const panel = new TestPanel();
@@ -187,6 +187,7 @@ test('20 servers update live, one goes away and comes back', async () => {
 		if (i === 2) debian.exec('install -d -o nopw -m 700 ~nopw/.ssh; install -o nopw -m 600 ~pw/.ssh/authorized_keys ~nopw/.ssh/authorized_keys');
 		p.store.pin(id, key);
 		p.engine.add(id);
+		await sleep(500); // one container plays all of them, and 20 package checks at once exceed its memory
 	}
 	await page.getByRole('link', { name: 'Fleet', exact: true }).click();
 	await page.reload();
