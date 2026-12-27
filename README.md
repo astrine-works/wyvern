@@ -1,70 +1,74 @@
 <h1 align=center>Wyvern</h1>
 
-A self-hosted web panel for running your Linux servers: add them, see their health, and act on them
-from one place.
+Wyvern is a web panel for your Linux servers. It shows how they are doing, and lets you fix, update
+and set things up from your browser instead of juggling SSH windows.
+
+You run it on your own computer or server. It reaches your servers over SSH, so there is nothing to
+install on them.
+
+![The fleet page: every server with its load, memory and disk, and what needs attention beside it](docs/images/fleet.png)
+
+## Try it
+
+You need [Node 24](https://nodejs.org) or newer and an authenticator app on your phone.
 
 ```sh
-npx @astrine-works/wyvern        # starts the panel, prints a one-time setup link
+npx @astrine-works/wyvern
 ```
 
-![The fleet page: one row per server, with what needs attention beside it](docs/images/fleet.png)
+It prints a link. Open it, choose a password, and add your first server. The
+[getting started guide](docs/getting-started.md) goes through it step by step and takes about ten
+minutes.
 
-- **0** things to install on your servers: Wyvern works over SSH
-- **5** distributions behind the parser tests: Debian, Ubuntu, Fedora, Arch and Alpine
-- **4** direct runtime dependencies, and no compiler needed to install
-- **1.7 MB** download, fonts included, with no requests to third parties
+## What you can do with it
 
-## What you can do
+**Keep an eye on things.** See CPU, memory, disk and network for all your servers at once, with 30 days
+of history. Get a message on Discord or your phone when one goes down or a disk fills up.
 
-- Add many servers from one pasted list, then update, reboot or run commands on any selection of them
-- Watch CPU, memory, disk, network and load, live and for the last 30 days
-- Open terminals with tabs, splits and `tmux`
-- Edit files, also as root, without losing their owner or mode
-- Control systemd services, processes, Docker containers and Compose projects
-- Install nginx, Caddy or Apache, and manage websites in them and in OpenResty, with a tested config and automatic undo
-- Pull, commit and deploy git repos on your servers
-- Merge pull requests, handle issues and rerun checks on GitHub
-- Follow the journal, log files and container logs
-- Install updates, edit `ufw` rules and cron, reboot
-- Tunnel to private ports and watch certificates
-- Run a script on many servers by tag, with output and exit code for each
-- Get alerts through Discord, ntfy or a webhook
+**Do the everyday work.** Open a terminal, edit files, follow logs, restart services and containers,
+install updates, and change firewall rules.
 
-## Before you use it
+**Look after many servers.** Paste a list to add them all at once. Then update them, restart them or
+run a command on as many as you like.
 
-Wyvern is effectively root on every server you add. It listens only on your own machine by default,
-and needs a password and an authenticator code. Read [Security](docs/security.md) before you open it
-to a network.
+**Run websites.** Install nginx, Caddy or Apache and add sites with a few clicks. If a change breaks the
+config, Wyvern puts the old one back.
 
-It is made for one owner. Teams, Windows and BSD servers are not supported.
+**Ship your code.** Pull and deploy git repos on your servers, and merge pull requests and answer issues
+on GitHub.
+
+## Is it safe?
+
+Wyvern can do anything on the servers you add, so treat it like the keys to all of them. That is why it
+only answers on your own computer unless you change that, asks for a password and a code from your
+phone, and keeps your SSH keys encrypted.
+
+Please read [Security](docs/security.md) before you make it reachable from anywhere else.
+
+## Good to know
+
+- It is made for one person. There are no teams or separate accounts.
+- It works with Debian, Ubuntu, Fedora, Arch, Alpine and distributions close to them. Windows and BSD
+  servers are not supported.
+- It sends no data to anyone. It only talks to your servers, and to GitHub and your alert channels if
+  you connect them.
 
 ## Documentation
 
-[Getting started](docs/getting-started.md) ·
-[Adding servers](docs/adding-servers.md) ·
-[Websites](docs/sites.md) ·
-[Repos](docs/repos.md) ·
-[Configuration](docs/configuration.md) ·
-[Security](docs/security.md) ·
-[Troubleshooting](docs/troubleshooting.md)
+| Guide | What it is about |
+|---|---|
+| [Getting started](docs/getting-started.md) | install Wyvern and connect your first server |
+| [Everyday use](docs/everyday-use.md) | terminals, files, logs, services, updates and the rest |
+| [Adding servers](docs/adding-servers.md) | SSH keys, jump hosts and root access |
+| [Many servers](docs/many-servers.md) | add and manage dozens at a time |
+| [Websites](docs/sites.md) · [Repos and GitHub](docs/repos.md) · [Alerts](docs/alerts.md) | one page for each |
+| [Running the panel](docs/configuration.md) | start it at boot, open it from elsewhere, back it up |
+| [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) | before and after something goes wrong |
 
-The same pages are on [docs.astrine.works](https://docs.astrine.works/wyvern/).
+You can also read them on [docs.astrine.works](https://docs.astrine.works/wyvern/).
 
-## Development
-
-Needs Node 24, [bun](https://bun.sh) and, for the integration tests, Docker.
-
-```sh
-bun install
-bun run dev                 # the panel on :7340 and Vite on :5173. Open http://localhost:5173
-bun run check               # types
-bun run test                # unit tests
-bun run test:integration    # against real sshd and systemd in containers
-bun run test:ui             # in a real browser
-```
-
-The test containers run without `--privileged` on purpose:
-[`test/targets/run-args.ts`](test/targets/run-args.ts) explains why. Please keep it that way.
+Found a bug or missing something? [Open an issue](https://github.com/astrine-works/wyvern/issues). To
+work on Wyvern itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

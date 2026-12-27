@@ -1,53 +1,66 @@
-# Repos
+# Repos and GitHub
 
-**Repos** in the sidebar has two sides: git repos on your servers, and your GitHub account.
+**Repos** in the sidebar has two sides: the git repos on your servers, and your account on GitHub. You can
+use either one without the other.
 
-## On your servers
+## Repos on your servers
 
-- **Find repos** lists what is in the home folders, `/srv`, `/opt`, `/var/www` and `/usr/local/src`. Pick
-  the ones you want to manage, or enter a path.
-- **Clone** puts a new one on a server. If only root can create the folder, Wyvern creates it and gives
-  it to the account you connect with.
+### Add one
 
-Only add repos you trust. Git runs programs that a repo's own settings name, even for `git status`, so
-Wyvern does not run it in a repo before you add it.
+- **It is already on the server:** choose **Find repos**. Wyvern looks in the usual places, such as the home
+  folders, `/srv`, `/opt` and `/var/www`. Tick the ones you want, or type a path.
+- **It is not there yet:** choose **Clone** and enter its URL and the folder it should go to.
 
-For each repo you can fetch, pull, push, switch and create branches, look at changes, and commit all or
-some of them. A pull only moves forward: if the branches have grown apart, merge them in the terminal.
+Only add repos you trust. A repo can contain settings that make git run programs, even if you only look at
+it. That is why Wyvern leaves a repo alone until you add it.
 
-Git always runs as the account that owns the repo. If that is not the account you connect with, Wyvern
-needs your sudo password to switch to it.
+### Work with it
 
-### Deploy
+Open a repo to see what changed. You can commit all of it or just some files, pull, push, and switch between
+branches.
 
-A deploy pulls and then runs a script in the repo, such as:
+If a pull is refused because the two sides have grown apart, someone has to merge them. Wyvern leaves that to
+you: open a terminal on the server and use `git merge` or `git rebase`.
+
+### Deploy with one click
+
+Many people update an app the same way each time: pull the new code, build it, restart it. Write the last two
+steps down once in the **Deploy** tab of the repo, for example:
 
 ```sh
 npm ci && npm run build
 systemctl restart app
 ```
 
-The script does not run if the pull fails. It runs as the owner of the repo, or as root if you say so.
+**Deploy now** then pulls and runs them. If the pull fails, the script does not run. Tick **Run the script as
+root** if it restarts a service, as this one does.
 
 ## GitHub
 
-Choose **Connect GitHub**, enter the code on GitHub and approve the request. Then you can:
+### Connect your account
 
-- see your repos and search them
-- merge or close pull requests
-- open, comment on and close issues
-- rerun and cancel checks
-- clone a repo to a server, private ones too
+Choose **Connect GitHub**. Wyvern shows a short code. Enter it on GitHub and approve.
 
-GitHub says that this gives full access to your repos. OAuth has no smaller choice that includes
-private ones. To take it back, disconnect in Wyvern and remove Wyvern under **Applications** in your
-GitHub settings.
+GitHub will say that Wyvern gets full access to your repos. There is no smaller choice that includes private
+ones. The login is stored encrypted in your own panel and never leaves it.
 
-### How servers get access
+You can then see your repos, merge pull requests, answer and close issues, and rerun checks that failed.
 
-Your GitHub login never leaves the panel. When you clone from GitHub, the server creates a key of its
-own, and Wyvern registers it on GitHub as a deploy key for that one repo. It can only read, unless you
-tick **Let this server push**.
+### Clone a private repo to a server
 
-Only an admin of a repo can add deploy keys, and some organizations turn them off. Removing a repo from
-Wyvern leaves its key on GitHub, under **Settings, Deploy keys** of the repo.
+Open the repo on the GitHub side and choose **Clone to a server**. Wyvern takes care of the access. The server gets a key for this one repo.
+It can only read, unless you tick **Let this server push**. If the server is ever broken into, your other repos
+are safe.
+
+This needs admin rights on the repo, because GitHub only lets admins add such keys. Some organizations do not
+allow them at all.
+
+### Disconnect
+
+Disconnect in Wyvern, and remove Wyvern in your GitHub settings under **Applications**. If you gave servers
+access to repos, delete their keys in each repo under **Settings** and **Deploy keys**.
+
+## Good to know
+
+Git always works as the user who owns the repo, so files do not suddenly belong to root. If that is a different
+user than the one Wyvern logs in with, it asks for your `sudo` password.

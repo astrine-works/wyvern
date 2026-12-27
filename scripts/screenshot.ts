@@ -79,9 +79,10 @@ const url = `http://127.0.0.1:${(http.address() as { port: number }).port}`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2, reducedMotion: 'reduce' });
 await page.routeWebSocket('**/ws/events', (ws) => ws.send(JSON.stringify({ type: 'hello', version: '1.0.0', servers, alerts, tunnels: [] } satisfies PanelEvent)));
-for (const [name, path] of [['fleet', '/'], ['server', `/servers/${servers.find((s) => s.name === 'web-1')!.id}`]] as const) {
+for (const [name, path] of [['fleet', '/'], ['server', `/servers/${servers.find((s) => s.name === 'web-1')!.id}`], ['servers', '/servers']] as const) {
 	await page.goto(url + path);
 	await page.getByText('web-1').first().waitFor();
+	if (name === 'servers') for (const n of ['web-1', 'web-2', 'web-3']) await page.getByLabel(`Select ${n}`).check();
 	await page.waitForTimeout(500);
 	await page.screenshot({ path: `${out}/${name}.png` });
 }

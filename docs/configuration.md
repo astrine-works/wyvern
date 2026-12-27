@@ -1,83 +1,21 @@
-# Configuration
+# Running the panel
 
-## Options
+Wyvern works without any configuration. This page is for when you want it to start by itself, open it from
+another device, or keep a backup.
 
-| Option | Variable | Default | Meaning |
-|---|---|---|---|
-| `--port` | `WYVERN_PORT` | `7340` | port to listen on |
-| `--host` | `WYVERN_HOST` | `127.0.0.1` | address to listen on |
-| `--data-dir` | `WYVERN_DATA_DIR` | `~/.local/share/wyvern` | database and master key |
-| `--public-url` | `WYVERN_PUBLIC_URL` | | the address you open in the browser |
-| `--tls-cert`, `--tls-key` | `WYVERN_TLS_CERT`, `WYVERN_TLS_KEY` | | certificate and key files for HTTPS |
-| `--trust-proxy` | `WYVERN_TRUST_PROXY=1` | off | a reverse proxy in front handles HTTPS |
-| | `WYVERN_MASTER_KEY` | | the key that encrypts stored SSH keys, instead of a file |
+## Install it
 
-`XDG_DATA_HOME` is respected.
-
-To try Wyvern without an authenticator app, start it with `--insecure-skip-code`. Setup and login then
-ask only for the password. It works only while Wyvern is reachable from its own machine alone, and has
-no variable, so it cannot be left on by accident. An account made this way has no authenticator: run
-`wyvern reset-password` before you start Wyvern without the option.
-
-## Open it from other machines
-
-The simplest safe way is an SSH tunnel, with nothing to configure:
+`npx` is good for trying it out. To keep it, install it:
 
 ```sh
-ssh -L 7340:127.0.0.1:7340 you@panel-machine
+npm install -g @astrine-works/wyvern
 ```
 
-Then open `http://wyvern.localhost:7340`.
+From then on, `wyvern` starts the panel. Run the same command again to update it.
 
-Wyvern refuses to listen on another address without encryption. It also only answers to the name in
-`--public-url`, which protects it from malicious websites.
+## Start it at boot
 
-### Behind a reverse proxy
-
-```sh
-wyvern --trust-proxy --public-url https://panel.example.com
-```
-
-With Caddy, this is the whole configuration:
-
-```
-panel.example.com {
-	reverse_proxy 127.0.0.1:7340
-}
-```
-
-With nginx, pass on the name and WebSockets, and do not buffer uploads:
-
-```nginx
-location / {
-	proxy_pass http://127.0.0.1:7340;
-	proxy_http_version 1.1;
-	proxy_set_header Host $host;
-	proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-	proxy_set_header Upgrade $http_upgrade;
-	proxy_set_header Connection "upgrade";
-	proxy_request_buffering off;
-	proxy_buffering off;
-	proxy_read_timeout 1h;
-	client_max_body_size 0;
-}
-```
-
-Only use `--trust-proxy` when every request goes through the proxy. It makes Wyvern believe the
-address in `X-Forwarded-For`.
-
-### With its own certificate
-
-```sh
-wyvern --host 0.0.0.0 --public-url https://panel.example.com:7340 \
-  --tls-cert fullchain.pem --tls-key privkey.pem
-```
-
-Restart Wyvern after renewing the certificate.
-
-## Run it as a service
-
-Install Wyvern, then create `/etc/systemd/system/wyvern.service`:
+On a Linux machine with systemd, create the file `/etc/systemd/system/wyvern.service`:
 
 ```ini
 [Unit]
@@ -99,61 +37,137 @@ Environment=WYVERN_DATA_DIR=/var/lib/wyvern
 WantedBy=multi-user.target
 ```
 
+`command -v wyvern` shows where Wyvern is. If that is not `/usr/bin/wyvern`, change the `ExecStart` line.
+Then run:
+
 ```sh
 sudo useradd --system --shell /usr/sbin/nologin wyvern
 sudo systemctl enable --now wyvern
-sudo journalctl -u wyvern      # the setup link is in here
+sudo journalctl -u wyvern
 ```
 
-`command -v wyvern` tells you the path if it is not `/usr/bin/wyvern`.
+The last command shows the setup link. This is a new, empty panel, because its data is in
+`/var/lib/wyvern`. If you already have servers in Wyvern, [move your data](#back-up-and-restore) there
+first.
 
-## Back up
+## Open it from elsewhere
+
+Wyvern only answers on the machine it runs on. There are three ways to reach it from somewhere else. If you
+are not sure, take the first.
+
+### Through SSH: nothing to set up
+
+Can you log in to the machine that runs Wyvern? Then run this on the computer in front of you:
 
 ```sh
-wyvern backup                  # into the backups folder of the data directory
-wyvern backup /mnt/usb/wyvern.db
+ssh -L 7340:127.0.0.1:7340 you@panel-machine
 ```
 
-This is safe while the panel runs. The backup needs the master key to be of use, so keep
-`master.key` as well, in a different place. To restore, stop Wyvern and put both files back as
-`wyvern.db` and `master.key`.
+As long as it runs, `http://wyvern.localhost:7340` opens the panel.
 
-Before an update changes the database, Wyvern saves a copy in the same `backups` folder.
+### With a domain name
 
-## Alerts
+This gives you an address such as `https://panel.example.com` that also works on your phone. You need a
+domain and a web server like Caddy or nginx in front of Wyvern.
 
-Rules and destinations are under **Alerts**. A new panel already watches for servers that are
-offline for 2 minutes, disks at 90%, memory at 95% for 5 minutes, failed units, and watched
-certificates with 14 days left.
+Anyone on the internet can then see the login page. Read [Security](security.md) first, and think about
+allowing only your VPN or home address.
 
-| Destination | What to enter |
-|---|---|
-| Discord | the webhook URL from the channel's integration settings |
-| ntfy | the topic URL, such as `https://ntfy.sh/a-long-secret-name` |
-| Webhook | any URL. It receives a `POST` with JSON |
+Start Wyvern with:
 
-The webhook body:
+```sh
+wyvern --trust-proxy --public-url https://panel.example.com
+```
 
-```json
-{
-	"text": "db-2: disk / 91%",
-	"resolved": false,
-	"alerts": [{ "kind": "disk", "serverId": 7, "serverName": "db-2", "message": "disk / 91%", "severity": "warn", "since": 1798300000000 }]
+With **Caddy**, this is the whole configuration, and HTTPS works by itself:
+
+```
+panel.example.com {
+	reverse_proxy 127.0.0.1:7340
 }
 ```
 
-Dismiss an alert under the bell to hide it and stop its messages. It comes back if the problem
-returns after clearing, or gets worse. Dismissed alerts are listed under **Alerts**, where you can
-restore them.
+With **nginx**, put this into the `server` block of a site that already has HTTPS:
 
-Alerts are only sent while Wyvern runs. It cannot tell you that its own machine went down.
+```nginx
+location / {
+	proxy_pass http://127.0.0.1:7340;
+	proxy_http_version 1.1;
+	proxy_set_header Host $host;
+	proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	proxy_set_header Upgrade $http_upgrade;
+	proxy_set_header Connection "upgrade";
+	proxy_request_buffering off;
+	proxy_buffering off;
+	proxy_read_timeout 1h;
+	client_max_body_size 0;
+}
+```
 
-## How long data is kept
+Only use `--trust-proxy` if there really is a web server in front. Without one, others could pretend to come
+from a different address.
 
-| Data | Kept |
+### With your own certificate
+
+If you have certificate files, Wyvern can do HTTPS itself:
+
+```sh
+wyvern --host 0.0.0.0 --public-url https://panel.example.com:7340 \
+  --tls-cert fullchain.pem --tls-key privkey.pem
+```
+
+Restart Wyvern after the certificate is renewed.
+
+## Back up and restore
+
+Everything Wyvern knows is in two files:
+
+| File | What it is |
 |---|---|
-| Every sample, 5 s apart while you watch and 60 s otherwise | 1 hour, in memory |
-| Averages per minute | 24 hours |
-| Averages per 15 minutes | 30 days |
-| Output of runs | until Wyvern restarts, 50 runs at most |
-| Audit log | forever |
+| `wyvern.db` | your servers, settings and history |
+| `master.key` | the key that unlocks the SSH keys in it |
+
+They are in `~/.local/share/wyvern`, or where `--data-dir` points.
+
+**To back up,** run this. Wyvern can keep running:
+
+```sh
+wyvern backup /mnt/usb/wyvern.db
+```
+
+Copy `master.key` as well. **Without it, the backup cannot be used.** Keep the two in different places,
+because together they open all your servers.
+
+**To restore, or to move to another machine,** stop Wyvern and put both files into the data folder, named
+`wyvern.db` and `master.key`. If it runs as a service there, give them to its user with
+`sudo chown wyvern: /var/lib/wyvern/*`.
+
+Before an update changes the database, Wyvern saves a copy in the `backups` folder beside it.
+
+## All options
+
+You can pass an option when you start Wyvern, or set the variable, for example in the service file.
+
+| Option | Variable | Normally | What it does |
+|---|---|---|---|
+| `--port` | `WYVERN_PORT` | `7340` | the port to answer on |
+| `--host` | `WYVERN_HOST` | `127.0.0.1` | the address to answer on. Others need HTTPS |
+| `--data-dir` | `WYVERN_DATA_DIR` | `~/.local/share/wyvern` | where the data is kept |
+| `--public-url` | `WYVERN_PUBLIC_URL` | | the address you type into the browser |
+| `--trust-proxy` | `WYVERN_TRUST_PROXY=1` | off | a web server in front handles HTTPS |
+| `--tls-cert`, `--tls-key` | `WYVERN_TLS_CERT`, `WYVERN_TLS_KEY` | | certificate files for HTTPS |
+| | `WYVERN_MASTER_KEY` | | the master key itself, instead of the file |
+| `--insecure-skip-code` | none | off | no authenticator code, only for trying it out |
+
+About the last one: it only works while nobody else can reach the panel. An account you make this way has
+no authenticator, so run `wyvern reset-password` before you use Wyvern for real.
+
+## How long things are kept
+
+| What | How long |
+|---|---|
+| Detailed charts | 1 hour |
+| Charts by the minute | 24 hours |
+| Charts by the quarter hour | 30 days |
+| Output of scripts you ran | until Wyvern restarts, the last 50 |
+| The audit log | forever |

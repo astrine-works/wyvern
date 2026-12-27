@@ -1,40 +1,30 @@
 # Wyvern
 
-A self-hosted web panel for running your Linux servers: add them, see their health, and act on them
-from one place. It works over SSH, so there is nothing to install on the servers.
+Wyvern is a web panel for your Linux servers. It shows how they are doing, and lets you fix, update
+and set things up from your browser. It works over SSH, so there is nothing to install on them.
 
-```sh
-npx @astrine-works/wyvern        # starts the panel, prints a one-time setup link
-```
+![The fleet page: every server with its load, memory and disk, and what needs attention beside it](images/fleet.png)
 
-![The fleet page: one row per server, with what needs attention beside it](images/fleet.png)
+## Where to start
 
-| Read this | When you want to |
+**New here?** Follow [Getting started](getting-started.md). In about ten minutes you have the panel
+running and your first server in it. Then have a look at [Everyday use](everyday-use.md) to see what
+each page is for.
+
+**Do you have a whole list of servers?** Connect one first, to see how it works. Then add the rest at
+once with [Many servers](many-servers.md).
+
+## All guides
+
+| I want to | Read |
 |---|---|
-| [Getting started](getting-started.md) | install Wyvern and reach your first server |
-| [Adding servers](adding-servers.md) | use your own keys, a jump host or `~/.ssh/config`, or see what each distribution supports |
-| [Websites](sites.md) | manage sites in nginx, OpenResty, Caddy and Apache |
-| [Repos](repos.md) | manage git repos on your servers, deploy them, and connect GitHub |
-| [Configuration](configuration.md) | change the address, use HTTPS or a reverse proxy, back up, run it as a service |
-| [Security](security.md) | know what Wyvern protects, what it does not, and how to run it safely |
-| [Troubleshooting](troubleshooting.md) | find out why something does not work |
-
-## What it does
-
-| Area | Contents |
-|---|---|
-| Overview | CPU, memory, disk, network, load, failed units and pending updates, live and for the last 30 days |
-| Terminal | tabs, splits and search, with optional `tmux` so a session survives a lost connection |
-| Files | browse, upload, download, rename, change modes, and edit with a warning when the file changed meanwhile |
-| Sites | websites in nginx, OpenResty, Caddy and Apache, with a tested config and automatic undo |
-| Repos | pull, commit and deploy on your servers. Pull requests, issues and checks on GitHub |
-| Services | start, stop, restart and enable systemd services, read their unit files and logs |
-| Processes | sort, filter, send signals, change priority |
-| Containers | Docker containers and Compose projects: start, stop, logs, a shell inside |
-| Logs | follow the journal, a file or a container, filter and pause |
-| System | reboot, package updates, users, timers, cron, `ufw` rules |
-| Network | listening ports, SSH tunnels, certificate expiry |
-| Run | one script on many servers by tag, with output and exit code for each |
-| Alerts | offline, disk, memory, load, failed units and certificates, to Discord, ntfy or a webhook |
-
-A server only shows what it supports. One person owns a panel; there are no teams yet.
+| install Wyvern and connect a server | [Getting started](getting-started.md) |
+| know how to do something in the panel | [Everyday use](everyday-use.md) |
+| use my own SSH key, a jump host or an account without root | [Adding servers](adding-servers.md) |
+| add or manage dozens of servers | [Many servers](many-servers.md) |
+| put a website online | [Websites](sites.md) |
+| deploy code, or connect GitHub | [Repos and GitHub](repos.md) |
+| get a message when something breaks | [Alerts](alerts.md) |
+| start Wyvern at boot, open it from my phone, or make a backup | [Running the panel](configuration.md) |
+| know how safe it is, and what to watch out for | [Security](security.md) |
+| find out why something does not work | [Troubleshooting](troubleshooting.md) |

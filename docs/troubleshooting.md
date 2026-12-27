@@ -1,64 +1,117 @@
 # Troubleshooting
 
-## The panel
+Look for the message you see, or for what does not work.
 
-**"Wyvern does not answer to this address."** You opened it under a name it does not know. Use
-`http://wyvern.localhost:7340`, or set [`--public-url`](configuration.md#open-it-from-other-machines)
-to the address you use.
+## Opening Wyvern
 
-**`wyvern.localhost` does not open.** Chrome, Edge and Firefox resolve it themselves. In a browser
-that does not, add `127.0.0.1 wyvern.localhost` to `/etc/hosts`.
+### The page does not open at all
 
-**The setup link is not valid any more.** Each start prints a new link, and only the newest works.
-Restart Wyvern.
+Is Wyvern still running? With `npx`, it stops when you close its terminal.
 
-**The authenticator code is refused.** Codes depend on the time. Check the clock on your phone and on
-the panel's machine. A code also works only once, so wait for the next one.
+If `http://wyvern.localhost:7340` does not work but Wyvern runs, your browser may not know names that end in
+`.localhost`. Chrome, Edge and Firefox do. For others, add this line to `/etc/hosts`:
 
-**"The master key is missing" or "does not match this database".** The database was moved without its
-`master.key`, or `WYVERN_MASTER_KEY` changed. Without the right key the stored SSH keys cannot be
-read. Restore it from your backup.
+```
+127.0.0.1 wyvern.localhost
+```
 
-## Connecting
+### "Wyvern does not answer to this address"
 
-**Login refused.** The key is not in `authorized_keys` of that user, or its permissions are too open:
+You opened it under a name it does not know. Use `http://wyvern.localhost:7340`. If you want to use your own address,
+[tell Wyvern about it](configuration.md#open-it-from-elsewhere).
+
+### The setup link does not work any more
+
+Every start prints a new link, and only the newest one works. Restart Wyvern and use the new one.
+
+### The code from my app is refused
+
+- Each code works once. Wait for the next one.
+- The codes depend on the time. Check that the clocks of your phone and of the machine that runs Wyvern are right.
+
+### I lost my password or my phone
+
+See [Security](security.md#i-lost-my-password-or-my-phone).
+
+### "The master key is missing" or "does not match this database"
+
+Wyvern found its database, but not the `master.key` that belongs to it. This happens when only one of the two files was
+moved. Put the right `master.key` back beside `wyvern.db`. Without it, the saved SSH keys cannot be read, and you would
+have to start over.
+
+## Connecting to a server
+
+### "did not accept the key"
+
+The key is not on the server, or the server does not like the permissions of the file. Choose **Use a password once** or
+run the shown command again to install it. If that does not help, run this on the server as the user Wyvern logs in with:
 
 ```sh
 chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys
 ```
 
-The log of `sshd` names the reason: `journalctl -u ssh -u sshd`.
+The server writes the exact reason to its own log. You find it there with `journalctl -u ssh -u sshd`.
 
-**Connections are closed before they start.** OpenSSH 9.8 and newer blocks an address for a while
-after failed logins, and fail2ban does the same. Wait a few minutes, then choose **Reconnect**.
+### "did not answer" or "Connection refused"
 
-**The host key has changed.** Expected after a reinstall. Otherwise find out why before you trust it.
+Check the address and port, and whether a firewall lets you in. Does `ssh user@address` work from the machine that runs
+Wyvern? If not, Wyvern cannot get through either.
 
-**A server is degraded.** SSH works, but metrics do not answer. The usual cause is a network mount
-that hangs, which blocks `df`. Try `df` in a terminal.
+### It worked before, and now the connection closes at once
 
-**Too many open sessions.** Wyvern opens more connections when `MaxSessions` is reached, up to six.
-Close some terminals or logs, or raise `MaxSessions` in `sshd_config`.
+After several failed logins, many servers block the address for some minutes. Wait a little, then choose **Reconnect**
+at the top of the server's page.
 
-## Actions
+### The fingerprint of a server has changed
 
-**"This needs root", but the account can use sudo.** Sudo has to be installed, and the account has to
-be in the `sudo` or `wheel` group. After changing that, choose **Reconnect** or restart the panel.
+Did you just reinstall the server? Then this is normal, and you can accept the new one. If not, do not continue. Find out
+why first, because someone could be pretending to be your server.
 
-**A file "is a link or was moved".** As root, Wyvern does not write through links, because someone
-could swap them. Open the real location.
+### The server is "degraded"
 
-**Updates look out of date.** Wyvern reads the package index as it was last refreshed. Installing
-updates refreshes it first.
+Wyvern can log in, but gets no readings. Most of the time a network drive on the server hangs. Open a terminal and run
+`df`. If it does not come back, that is the cause.
 
-**An upload does not fit.** Uploads are written beside their target first, so the disk needs room for
-the new file as well as the old one.
+### "Too many open sessions"
 
-**A folder download ends with an error.** The account cannot read everything in it. Turn on
-**As root**.
+You have many terminals or logs open on this server. Close some. If you need that many, raise `MaxSessions` in the server's
+`/etc/ssh/sshd_config`.
 
-**The container tab is missing.** Docker was not found, or the account can reach it neither directly
-nor with `sudo`. Reconnect after installing it.
+## Doing things
 
-Something else? [Open an issue](https://github.com/astrine-works/wyvern/issues) with the version from
-`wyvern --version`.
+### "This needs root", but my user can use sudo
+
+Wyvern looked before you set it up. Choose **Reconnect** (the plug at the top of the server's page), and it
+looks again. If it still says so, check on the server that
+`sudo` is installed and that the user is in the `sudo` or `wheel` group.
+
+### A tab is missing
+
+Wyvern hides what a server does not have. **Containers** needs Docker, and **Services** needs systemd. If you just installed
+Docker, choose **Reconnect**.
+
+### The list of updates looks old
+
+Wyvern shows what the server knew when it last looked for updates itself. **Install updates** looks again first and then
+installs them.
+
+### "is a link or was moved"
+
+As root, Wyvern does not save through links, because someone could make them lead elsewhere. Open the real file instead.
+
+### An upload does not fit
+
+While uploading, the old and the new file both need space. Free some first.
+
+### Downloading a folder ends with an error
+
+Your user cannot read everything in it. Turn on **As root** and try again.
+
+### A website does not work
+
+See the [questions about websites](sites.md#common-questions).
+
+## Still stuck?
+
+[Open an issue](https://github.com/astrine-works/wyvern/issues). Please say what you did, what you saw, and which version
+`wyvern --version` shows.
