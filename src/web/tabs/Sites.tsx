@@ -5,7 +5,8 @@ import { api, attempt, type Loaded, useLoad } from '../lib/api.ts';
 import { Link, navigate, useLocation } from '../lib/router.tsx';
 import { confirm, DialogForm, Field, showDialog, toast } from '../ui/dialogs.tsx';
 import { RunView } from '../ui/RunView.tsx';
-import { Empty, Loader, Section, Tabs, Tag } from '../ui/ui.tsx';
+import { useStore } from '../lib/store.ts';
+import { Empty, Loader, Section, StateLine, Tabs, Tag } from '../ui/ui.tsx';
 
 /** Where a browser finds a name from a config. Null for patterns and names that only make sense on the server. */
 function linkTo(name: string, tls: boolean): string | null {
@@ -40,7 +41,43 @@ export function Sites({ server: s }: { server: ServerView }) {
 	);
 }
 
-function Web({ server: s, web: w, load, selected }: { server: ServerView; web: WebServer; load: Loaded<WebServer[]>; selected?: string }) {
+/** The sites of every server. Opening one leads to its server. */
+export function SitesPage() {
+	const servers = useStore((s) => s.servers);
+	return (
+		<div className="flex flex-col gap-3 p-3">
+			<h1 className="px-1 text-base font-semibold">Sites</h1>
+			{servers.map((s) => (
+				<OnServer key={s.id} server={s} />
+			))}
+			{!servers.length && (
+				<div className="panel">
+					<Empty>Add a server first. Its websites then show up here.</Empty>
+				</div>
+			)}
+		</div>
+	);
+}
+function OnServer({ server: s }: { server: ServerView }) {
+	const up = s.state === 'online' || s.state === 'degraded';
+	const load = useLoad<WebServer[]>(up ? `/servers/${s.id}/sites` : null);
+	if (up && load.data?.length) return load.data.map((w) => <Web key={w.id} server={s} web={w} load={load} named />);
+	return (
+		<Section title={s.name}>
+			{up ? (
+				<Loader load={load} serverId={s.id}>
+					{() => <p className="px-3 py-3 text-muted">No nginx, OpenResty, Caddy or Apache was found here.</p>}
+				</Loader>
+			) : (
+				<div className="px-3 py-3">
+					<StateLine server={s} />
+				</div>
+			)}
+		</Section>
+	);
+}
+
+function Web({ server: s, web: w, load, selected, named }: { server: ServerView; web: WebServer; load: Loaded<WebServer[]>; selected?: string; named?: boolean }) {
 	const base = `/servers/${s.id}/sites`;
 	const [busy, setBusy] = useState(false);
 	const [run, setRun] = useState<string | null>(null);
@@ -84,7 +121,12 @@ function Web({ server: s, web: w, load, selected }: { server: ServerView; web: W
 		<Section
 			title={
 				<>
-					{w.title} <span className="ml-1 font-normal text-muted">{w.version}</span>
+					{named && (
+						<Link href={base} className="mr-2 hover:text-accent">
+							{s.name}
+						</Link>
+					)}
+					<span className={named ? 'font-normal text-muted' : ''}>{w.title}</span> <span className="ml-1 font-normal text-muted">{w.version}</span>
 					{!w.running && <span className="ml-2 font-normal text-warn">not running</span>}
 				</>
 			}

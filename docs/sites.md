@@ -1,7 +1,7 @@
 # Websites
 
-The **Sites** tab of a server shows the websites in nginx, OpenResty, Caddy and Apache. Web servers
-inside containers are not looked at.
+**Sites** in the sidebar shows the websites of all your servers, in nginx, OpenResty, Caddy and Apache.
+The **Sites** tab of a server shows only its own. Web servers inside containers are not looked at.
 
 You can turn a site on or off, edit its config, remove it, and add a new one that passes requests to an
 app or serves a folder. All of this needs root.

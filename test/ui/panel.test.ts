@@ -222,7 +222,7 @@ test('repos: find, commit, switch branch and deploy', async () => {
 test('sites: create one, break its config, fix it and turn it off', async () => {
 	debian.exec('DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nginx >/dev/null 2>&1; systemctl start nginx');
 	const curl = () => debian.exec("bash -c 'exec 3<>/dev/tcp/127.0.0.1/80; printf \"GET / HTTP/1.0\\r\\nHost: shop.test\\r\\n\\r\\n\" >&3; cat <&3'");
-	await page.goto(`${panel.running.url}/servers/1/sites`);
+	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Sites' }).click();
 	await page.getByRole('button', { name: 'New site' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByLabel('Domains').fill('shop.test www.shop.test');
@@ -232,6 +232,8 @@ test('sites: create one, break its config, fix it and turn it off', async () => 
 	await shot('site-new');
 	await dialog.getByRole('button', { name: 'Create' }).click();
 	await page.getByRole('link', { name: 'shop.test', exact: true }).waitFor();
+	await sleep(300);
+	await shot('sites');
 	debian.exec('echo "Welcome to the shop" > /srv/shop/index.html');
 	assert.match(curl(), /Welcome to the shop/);
 	await page.getByRole('link', { name: 'shop.test', exact: true }).click();

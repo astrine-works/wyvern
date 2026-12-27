@@ -1,4 +1,4 @@
-import { Bell, FolderGit2, LayoutList, LogOut, ScrollText, Search, Server, Settings, SquareTerminal, UserRound } from 'lucide-react';
+import { Bell, FolderGit2, Globe, LayoutList, LogOut, ScrollText, Search, Server, Settings, SquareTerminal, UserRound } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import type { AuditEntry } from '../shared/api.ts';
 import { api, attempt } from './lib/api.ts';
@@ -17,6 +17,7 @@ import { RunPage } from './pages/Run.tsx';
 import { ServerPage } from './pages/Server.tsx';
 import { Servers } from './pages/Servers.tsx';
 import { SettingsPage } from './pages/Settings.tsx';
+import { SitesPage } from './tabs/Sites.tsx';
 import { AlertsMenu } from './ui/AlertsMenu.tsx';
 import { confirm, Overlays } from './ui/dialogs.tsx';
 import { openPalette, usePaletteKey } from './ui/Palette.tsx';
@@ -40,6 +41,7 @@ export function App() {
 const nav = [
 	['/', 'Fleet', LayoutList],
 	['/servers', 'Servers', Server],
+	['/sites', 'Sites', Globe],
 	['/repos', 'Repos', FolderGit2],
 	['/run', 'Run', SquareTerminal],
 	['/alerts', 'Alerts', Bell],
@@ -136,6 +138,8 @@ function Page({ path }: { path: string }): ReactNode {
 			return <Servers />;
 		case '/servers/new':
 			return <AddServer />;
+		case '/sites':
+			return <SitesPage />;
 		case '/repos':
 		case '/repos/github':
 			return <ReposPage />;

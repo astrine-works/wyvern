@@ -58,6 +58,7 @@ function items(snippets: Snippet[]): Item[] {
 		{ label: 'Add a server', hint: 'Action', run: go('/servers/new') },
 		{ label: 'Fleet', hint: 'Page', run: go('/') },
 		{ label: 'Servers', hint: 'Page', run: go('/servers') },
+		{ label: 'Sites', hint: 'Page', run: go('/sites') },
 		{ label: 'Repos', hint: 'Page', run: go('/repos') },
 		{ label: 'GitHub', hint: 'Page', run: go('/repos/github') },
 		{ label: 'Run on many servers', hint: 'Page', run: go('/run') },
