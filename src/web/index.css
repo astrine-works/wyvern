@@ -260,6 +260,17 @@
 	animation: swap-out 0.18s ease-in;
 	animation-fill-mode: backwards;
 }
+/* for numbers that change every few seconds: a breath, not an event */
+@keyframes swap-soft {
+	from {
+		opacity: 0.45;
+		filter: blur(1.5px);
+	}
+}
+.swap-soft {
+	display: inline-block;
+	animation: swap-soft 0.4s ease-out;
+}
 .enter {
 	animation: enter 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
 }

@@ -30,7 +30,7 @@ export function useStore<T>(select: (s: State) => T): T {
 }
 export const useServer = (id: number) => useStore((s) => s.servers.find((x) => x.id === id));
 
-const byName = (a: ServerView, b: ServerView) => a.name.localeCompare(b.name);
+const byName = (a: ServerView, b: ServerView) => a.name.localeCompare(b.name, undefined, { numeric: true });
 const eventListeners = new Set<(e: PanelEvent) => void>();
 /** Run output and other events that are too specific for the shared state. */
 export function onEvent(fn: (e: PanelEvent) => void): () => void {

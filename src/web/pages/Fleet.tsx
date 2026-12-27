@@ -1,12 +1,13 @@
 import { CircleAlert, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ConnState, ServerView } from '../../shared/api.ts';
+import type { Alert, ConnState, ServerView } from '../../shared/api.ts';
 import { describeAudit } from './Audit.tsx';
-import { ago, duration, rate } from '../lib/format.ts';
+import { ago, duration, plural, rate } from '../lib/format.ts';
 import { Link } from '../lib/router.tsx';
 import { setViewed, useStore } from '../lib/store.ts';
-import { Empty, Level, rowKeys, Section, Sparkline, StateIcon, StateLine, Swap } from '../ui/ui.tsx';
+import { Empty, Level, rowKeys, Section, Sparkline, StateIcon, StateLine, Live, Swap } from '../ui/ui.tsx';
 
+const MOST = 12;
 const trouble: ConnState[] = ['offline', 'auth-failed', 'hostkey-changed'];
 
 export function Fleet() {
@@ -135,8 +136,8 @@ function Row({ server: s }: { server: ServerView }) {
 					<td className="num">
 						<Level value={m.disk} />
 					</td>
-					<td className="num"><Swap>{m.load[0].toFixed(2)}</Swap></td>
-					<td className="num text-muted max-lg:hidden"><Swap>{m.rx === null || m.tx === null ? '' : `${rate(m.rx)} in, ${rate(m.tx)} out`}</Swap></td>
+					<td className="num"><Live>{m.load[0].toFixed(2)}</Live></td>
+					<td className="num text-muted max-lg:hidden"><Live>{m.rx === null || m.tx === null ? '' : `${rate(m.rx)} in, ${rate(m.tx)} out`}</Live></td>
 					<td className="num text-muted">{duration(m.uptime * 1000)}</td>
 				</>
 			) : (
@@ -151,6 +152,7 @@ function Row({ server: s }: { server: ServerView }) {
 function Attention() {
 	const alerts = useStore((s) => s.alerts);
 	const servers = useStore((s) => s.servers);
+	const groups = [...Map.groupBy(alerts, (a) => a.serverId).values()]; // alerts arrive worst first
 	const waiting = servers.filter((s) => s.state === 'unverified');
 	const reboot = servers.filter((s) => s.rebootRequired);
 	const quiet = !alerts.length && !waiting.length && !reboot.length;
@@ -159,19 +161,25 @@ function Attention() {
 		<Section title="Needs attention">
 			{quiet && <p className="px-3 py-3 text-muted">Nothing</p>}
 			<div className="py-1 empty:hidden">
-				{alerts.map((a) => (
-					<Link key={a.key} href={`/servers/${a.serverId}`} className={row}>
-						{a.severity === 'crit' ? (
-							<CircleAlert size={14} className="mt-0.75 shrink-0 text-crit" aria-label="Critical" />
-						) : (
-							<TriangleAlert size={14} className="mt-0.75 shrink-0 text-warn" aria-label="Warning" />
-						)}
-						<span className="min-w-0 flex-1 break-words">
-							<span className="font-medium">{a.serverName}</span> <span className="text-muted">{a.message}</span>
-						</span>
-						<span className="text-xs text-muted">{duration(Date.now() - a.since)}</span>
-					</Link>
-				))}
+				{groups.slice(0, MOST).map((list) => {
+					const [first] = list as [Alert, ...Alert[]];
+					const crit = list.some((a) => a.severity === 'crit');
+					return (
+						<Link key={first.serverId} href={`/servers/${first.serverId}`} className={row} title={list.map((a) => a.message).join('\n')}>
+							{crit ? (
+								<CircleAlert size={14} className="mt-0.75 shrink-0 text-crit" aria-label="Critical" />
+							) : (
+								<TriangleAlert size={14} className="mt-0.75 shrink-0 text-warn" aria-label="Warning" />
+							)}
+							<span className="min-w-0 flex-1 break-words">
+								<span className="font-medium">{first.serverName}</span> <span className="text-muted">{first.message}</span>
+								{list.length > 1 && <span className="text-muted"> and {list.length - 1} more</span>}
+							</span>
+							<span className="text-xs text-muted">{duration(Date.now() - Math.min(...list.map((a) => a.since)))}</span>
+						</Link>
+					);
+				})}
+				{groups.length > MOST && <p className="px-3 py-1.5 text-muted">and {plural(groups.length - MOST, 'more server')}</p>}
 				{waiting.map((s) => (
 					<Link key={s.id} href={`/servers/${s.id}`} className={row}>
 						<StateIcon state="unverified" />

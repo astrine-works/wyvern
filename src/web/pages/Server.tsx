@@ -1,4 +1,4 @@
-import { KeyRound, Lock, Pencil, Power, RotateCw, Trash2 } from 'lucide-react';
+import { KeyRound, Lock, Pencil, Power, RotateCw, Trash2, Unplug } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import type { ServerView } from '../../shared/api.ts';
 import { api, attempt } from '../lib/api.ts';
@@ -96,6 +96,11 @@ export function ServerPage({ id, tab }: { id: number; tab: string }) {
 								<Power size={13} />
 							</button>
 						</>
+					)}
+					{up && (
+						<button type="button" className="btn btn-ghost btn-icon" aria-label="Reconnect" title="Reconnect and look again at what the server supports" onClick={() => attempt(() => api.post(`/servers/${id}/connect`))}>
+							<Unplug size={13} />
+						</button>
 					)}
 					<button type="button" className="btn btn-ghost btn-icon" aria-label="Export key" title="Export the private key" onClick={() => exportKey(s)}>
 						<KeyRound size={13} />

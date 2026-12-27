@@ -38,6 +38,17 @@ export function StateLine({ server }: { server: ServerView }) {
 	);
 }
 
+/** A live reading. It softens for a moment when it changes, without the old value lingering. */
+export function Live({ children: text }: { children: string }) {
+	const [s, set] = useState({ text, n: 0 });
+	if (s.text !== text) set({ text, n: s.n + 1 });
+	return (
+		<span key={s.n} className={s.n ? 'swap-soft' : undefined}>
+			{text}
+		</span>
+	);
+}
+
 /** Text that dissolves into its new value when it changes. Nothing moves on first render. */
 export function Swap({ children: text }: { children: string }) {
 	const [s, set] = useState({ text, old: '', n: 0 });
@@ -99,11 +110,11 @@ export function Loader<T>({ load, serverId, children }: { load: Loaded<T>; serve
 }
 
 export function Sparkline({ values, width = 84, height = 18 }: { values: number[]; width?: number; height?: number }) {
-	if (values.length < 2) return <span style={{ width }} className="inline-block" />;
+	if (values.length < 2) return <span style={{ width }} className="inline-block max-md:hidden" />;
 	const max = Math.max(20, ...values);
 	const points = values.map((v, i) => `${((i / (values.length - 1)) * width).toFixed(1)},${(height - 1 - (v / max) * (height - 2)).toFixed(1)}`).join(' ');
 	return (
-		<svg width={width} height={height} aria-hidden className="shrink-0 text-accent">
+		<svg width={width} height={height} aria-hidden className="shrink-0 text-accent max-md:hidden">
 			<polyline points={points} pathLength={1} className="draw" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
 		</svg>
 	);
@@ -116,7 +127,7 @@ export function Level({ value, warn = 85, crit = 95 }: { value: number | null; w
 	return (
 		<span className={`inline-flex items-center gap-1 ${value >= crit ? 'text-crit' : high ? 'text-warn' : ''}`}>
 			{high && <TriangleAlert size={12} aria-label="High" />}
-			<Swap>{`${Math.round(value)}%`}</Swap>
+			<Live>{`${Math.round(value)}%`}</Live>
 		</span>
 	);
 }

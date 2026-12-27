@@ -66,14 +66,14 @@ function Shell() {
 	return (
 		<div className="grid h-full grid-rows-[44px_minmax(0,1fr)] max-md:grid-rows-[44px_minmax(0,1fr)_48px] md:grid-cols-[216px_minmax(0,1fr)]">
 			<header className="col-span-full flex items-center gap-3 border-b border-line px-4">
-				<Link href="/" className="flex items-center gap-2.5 text-base font-semibold md:w-50">
+				<Link href="/" className="flex shrink-0 items-center gap-2.5 text-base font-semibold md:w-50">
 					<img src="/icon.svg" alt="" width={20} height={20} /> wyvern
 				</Link>
-				<button type="button" onClick={openPalette} className="flex h-7 w-full max-w-90 items-center gap-2 rounded-md border border-line bg-surface px-2 text-muted hover:text-fg">
-					<Search size={13} /> Search or run
-					<kbd className="ml-auto font-sans text-xs">Ctrl K</kbd>
+				<button type="button" onClick={openPalette} className="flex h-7 w-full min-w-0 max-w-90 items-center gap-2 rounded-md border border-line bg-surface px-2 text-muted hover:text-fg">
+					<Search size={13} className="shrink-0" /> <span className="truncate">Search or run</span>
+					<kbd className="ml-auto shrink-0 font-sans text-xs max-sm:hidden">Ctrl K</kbd>
 				</button>
-				<div className="ml-auto flex items-center gap-1">
+				<div className="ml-auto flex shrink-0 items-center gap-1">
 					{!live && (
 						<span role="status" className="mr-2 text-warn max-sm:hidden">
 							Reconnecting to the panel
