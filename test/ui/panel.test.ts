@@ -5,10 +5,12 @@ import { mkdirSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { type Browser, chromium, type Page } from 'playwright';
 import { totp } from '../../src/server/crypto.ts';
+import { FakeGitHub } from '../github.ts';
 import { PASSWORD, sleep, Target, TestPanel, until } from '../harness.ts';
 
 const out = 'test/ui/out';
 const panel = new TestPanel();
+let hub: FakeGitHub;
 let debian: Target;
 let browser: Browser;
 let page: Page;
@@ -17,6 +19,8 @@ const problems: string[] = [];
 before(async () => {
 	mkdirSync(out, { recursive: true });
 	execFileSync('node', ['scripts/build.mjs'], { stdio: 'ignore' });
+	hub = await new FakeGitHub().start();
+	panel.github = hub.urls;
 	await panel.start();
 	debian = new Target('debian', 'web-1');
 	await debian.booted();
@@ -30,6 +34,7 @@ before(async () => {
 after(async () => {
 	await browser?.close();
 	await panel.close();
+	hub.stop();
 	debian?.stop();
 });
 const shot = (name: string) => page.screenshot({ path: `${out}/${name}.png` });
@@ -179,6 +184,72 @@ test('run a snippet on a tag', async () => {
 	await shot('run');
 });
 
+test('repos: find, commit, switch branch and deploy', async () => {
+	debian.as('nopw', 'git init -q --bare -b main /tmp/hub.git && chmod -R a+rwX /tmp/hub.git');
+	debian.as('pw', `git config --global safe.directory '*'; mkdir -p ~/shop; cd ~/shop; git init -q -b main .; git config user.name Dev; git config user.email dev@example.com; echo one > price.txt; git add .; git commit -qm 'Set <b>prices</b>'; git remote add origin /tmp/hub.git; git push -q -u origin main; echo two > price.txt; echo new > '<img src=x onerror=window.pwned=1>'`);
+	await page.getByRole('link', { name: 'Repos', exact: true }).click();
+	await page.getByRole('button', { name: 'Find repos' }).click();
+	await page.getByRole('dialog').getByText('/home/pw/shop').click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+	await page.getByText('2 changed').waitFor();
+	await shot('repos');
+	await page.getByRole('link', { name: 'shop', exact: true }).click();
+	await page.getByText('Set <b>prices</b>').waitFor();
+	const nav = page.getByRole('navigation', { name: 'Repo', exact: true });
+	await nav.getByRole('link', { name: /Changes/ }).click();
+	await page.getByText('+two').waitFor();
+	await page.getByRole('checkbox', { name: /onerror/ }).click();
+	await page.getByLabel('Message').fill('Raise prices');
+	await sleep(300);
+	await shot('repo-changes');
+	await page.getByRole('button', { name: 'Commit and push' }).click();
+	await until('the push', () => debian.as('nopw', 'git -c safe.directory="*" --git-dir=/tmp/hub.git log -1 --format=%s').trim() === 'Raise prices');
+	await nav.getByRole('link', { name: 'Branches' }).click();
+	await page.getByRole('button', { name: 'New branch' }).click();
+	await page.getByRole('dialog').getByLabel('Name').fill('sale');
+	await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
+	await page.getByRole('button', { name: 'Switch to main' }).click();
+	await page.getByRole('button', { name: 'Switch to sale' }).waitFor();
+	await nav.getByRole('link', { name: 'Deploy' }).click();
+	await page.getByLabel('After pulling, run').fill('echo "deployed as $(id -un)"');
+	await page.getByRole('button', { name: 'Deploy now' }).click();
+	await page.getByText('deployed as pw').waitFor();
+	await sleep(300);
+	await shot('repo-deploy');
+	assert.equal(await page.evaluate(() => 'pwned' in window), false);
+});
+
+test('GitHub: connect with a code, look at a pull request and merge it', async () => {
+	await page.getByRole('link', { name: 'Repos', exact: true }).click();
+	await page.getByRole('link', { name: 'GitHub', exact: true }).click();
+	await page.getByText('Enable Device Flow').waitFor();
+	await shot('github-connect');
+	await page.getByLabel('Client ID').fill('client-1');
+	await page.getByRole('button', { name: 'Connect', exact: true }).click();
+	assert.equal(await page.getByTestId('code').innerText(), 'ABCD-1234');
+	await shot('github-code');
+	hub.answer = 'granted';
+	await page.getByText('Connected as octo').waitFor();
+	await shot('github-repos');
+	await page.getByRole('link', { name: 'acme/app' }).click();
+	await page.getByRole('button', { name: /Add <img src=x/ }).click();
+	await page.getByRole('dialog').getByText('What it does').waitFor();
+	await sleep(250);
+	await shot('github-pull');
+	await page.getByRole('dialog').getByRole('button', { name: 'Merge', exact: true }).click();
+	await until('the merge', () => hub.called('PUT', '/api/repos/acme/app/pulls/7/merge').length === 1);
+	await page.getByRole('button', { name: 'Checks' }).click();
+	await page.getByRole('button', { name: 'Rerun failed' }).click();
+	await until('the rerun', () => hub.called('POST', '/api/repos/acme/app/actions/runs/52097549407/rerun-failed-jobs').length === 1);
+	await page.getByRole('button', { name: 'Issues' }).click();
+	await page.getByRole('button', { name: /It breaks/ }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Close issue' }).click();
+	await until('the issue to close', () => hub.called('PATCH', '/api/repos/acme/app/issues/3').length === 1);
+	await page.getByRole('dialog').waitFor({ state: 'detached' });
+	await shot('github-issues');
+	assert.equal(await page.evaluate(() => 'pwned' in window), false);
+});
+
 test('20 servers update live, one goes away and comes back', async () => {
 	const { panel: p } = panel.running;
 	const key = p.store.hostKey(1)!;
@@ -213,6 +284,18 @@ test('the alerts button lists every alert, and each leads to its cause', async (
 	await until('every alert to be listed', async () => (await menu.getByRole('listitem').count()) === panel.running.panel.alerts.active().length);
 	await sleep(250);
 	await shot('alerts-menu');
+	// the total can still move while servers report in, so the page is compared with the panel
+	const hidden = () => panel.running.panel.alerts.active().filter((a) => a.dismissed).length;
+	const counted = (n: number) =>
+		until(`the button to leave out ${n}`, async () => hidden() === n && (await button.innerText()).startsWith(String(panel.running.panel.alerts.active().length - n)));
+	await menu.getByRole('button', { name: 'Dismiss web-1 broken.service failed' }).click();
+	await counted(1);
+	await menu.getByRole('link', { name: '1 dismissed' }).click();
+	await page.getByRole('button', { name: 'Restore web-1 broken.service failed' }).click();
+	await counted(0);
+	await page.getByRole('link', { name: 'Fleet', exact: true }).click();
+	await button.click();
+	await menu.waitFor();
 	await page.keyboard.press('Escape');
 	await menu.waitFor({ state: 'hidden' });
 	await button.click();

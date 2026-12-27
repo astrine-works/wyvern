@@ -51,7 +51,7 @@ const servers: ServerView[] = rows.map(([name, tags, cpu, mem, disk, load, days,
 });
 const alert = (id: string, message: string, severity: Alert['severity'], minutes: number): Alert => {
 	const s = servers.find((x) => x.name === id)!;
-	return { key: `${id} ${message}`, kind: 'disk', serverId: s.id, serverName: id, message, severity, since: now - minutes * 60_000 };
+	return { key: `${id} ${message}`, kind: 'disk', serverId: s.id, serverName: id, message, severity, since: now - minutes * 60_000, dismissed: false };
 };
 const alerts = [alert('ci-runner', 'offline', 'crit', 4), alert('db-2', 'disk / 91%', 'warn', 38), alert('mail', 'certbot.service failed', 'warn', 190)];
 const entry = (id: number, minutes: number, server: string, action: string, detail: string): AuditEntry => ({ id, ts: now - minutes * 60_000, serverId: servers.find((s) => s.name === server)?.id ?? null, serverName: server || null, action, detail, ok: true, ip: '127.0.0.1' });

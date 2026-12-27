@@ -2,6 +2,13 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+export interface GitHubUrls {
+	web: string;
+	api: string;
+	ssh: string; // host name
+}
+export const GITHUB: GitHubUrls = { web: 'https://github.com', api: 'https://api.github.com', ssh: 'github.com' };
+
 export interface Options {
 	host: string;
 	port: number;
@@ -12,6 +19,8 @@ export interface Options {
 	publicUrl: URL | null;
 	/** For testing: setup and login ask for no authenticator code. Only possible on a loopback bind. */
 	skipCode: boolean;
+	/** Tests put a stand-in here. */
+	github: GitHubUrls;
 }
 
 export interface Flags {
@@ -85,5 +94,6 @@ export function options(flags: Flags, env = process.env): Options {
 		trustProxy,
 		publicUrl,
 		skipCode,
+		github: GITHUB,
 	};
 }

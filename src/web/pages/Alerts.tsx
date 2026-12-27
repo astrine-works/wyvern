@@ -2,8 +2,10 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import type { AlertKind, AlertRule, Channels } from '../../shared/api.ts';
 import { api, attempt, useLoad } from '../lib/api.ts';
+import { useStore } from '../lib/store.ts';
+import { dismissAlerts } from '../ui/AlertsMenu.tsx';
 import { confirm, DialogForm, Field, showDialog } from '../ui/dialogs.tsx';
-import { Loader, Section, Tag } from '../ui/ui.tsx';
+import { Loader, Section, SeverityIcon, Tag } from '../ui/ui.tsx';
 
 const kinds: Record<AlertKind, { label: string; unit: string | null; standard: number; say: (r: AlertRule) => string }> = {
 	offline: { label: 'Server is offline', unit: null, standard: 0, say: () => 'Server is offline' },
@@ -67,8 +69,38 @@ export function AlertsPage() {
 				</Loader>
 			</Section>
 			<Destinations />
+			<Dismissed />
 			<p className="px-1 text-muted">Alerts are only sent while Wyvern is running. It cannot tell you that its own machine went down.</p>
 		</div>
+	);
+}
+
+function Dismissed() {
+	const alerts = useStore((s) => s.alerts).filter((a) => a.dismissed);
+	if (!alerts.length) return null;
+	return (
+		<Section
+			title="Dismissed"
+			actions={
+				<button type="button" className="btn btn-ghost" onClick={() => dismissAlerts(alerts, false)}>
+					Restore all
+				</button>
+			}
+		>
+			<ul className="py-1">
+				{alerts.map((a) => (
+					<li key={a.key} className="enter flex items-center gap-2 px-3 py-1">
+						<SeverityIcon severity={a.severity} />
+						<span className="font-medium">{a.serverName}</span>
+						<span className="min-w-0 truncate text-muted">{a.message}</span>
+						<button type="button" className="btn btn-ghost ml-auto" aria-label={`Restore ${a.serverName} ${a.message}`} onClick={() => dismissAlerts([a], false)}>
+							Restore
+						</button>
+					</li>
+				))}
+			</ul>
+			<p className="border-t border-line px-3 py-2 text-xs text-muted">Each stays hidden until it clears. If it comes back or gets worse, you are alerted again.</p>
+		</Section>
 	);
 }
 

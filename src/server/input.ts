@@ -85,6 +85,22 @@ export function absolutePath(v: string | undefined): string {
 	}
 	return `/${parts.join('/')}`;
 }
+/** The rules of git check-ref-format, so that a name can neither be an option nor a range. */
+export function branchName(v: string): string {
+	const bad = /^[-/.]|[\s~^:?*[\\\p{Cc}]|\.\.|@\{|\/\/|\/\.|[/.]$|\.lock(\/|$)|^@$/u;
+	if (bad.test(v)) throw new ApiError('bad-request', 'That is not a branch name.');
+	return v;
+}
+/** Only transports that talk to a server. Git has others that run commands. */
+export function cloneUrl(v: string): string {
+	const url = v.trim();
+	if (!/^((https?|ssh|git):\/\/([\w.%~+-]+(:[^\s/@]*)?@)?[\w[][^\s]*|[\w.-]+@\w[\w.-]*:[^\s-][^\s]*)$/.test(url)) throw new ApiError('bad-request', 'Enter a URL such as https://github.com/owner/name or git@github.com:owner/name.git');
+	return url;
+}
+export function repoSlug(owner: string | undefined, name: string | undefined): string {
+	if (!/^[A-Za-z0-9_][\w-]{0,99}$/.test(owner ?? '') || !/^[\w.-]{1,100}$/.test(name ?? '') || /^\.+$/.test(name!)) throw new ApiError('bad-request', 'That is not a GitHub repo.');
+	return `${owner}/${name}`;
+}
 export function source(v: string): string {
 	const [ip, bits, ...rest] = v.trim().split('/') as [string, string?];
 	const family = isIP(ip);

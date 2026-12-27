@@ -121,6 +121,7 @@ export function DialogForm({
 	children,
 	submit,
 	danger,
+	disabled,
 	onSubmit,
 	onCancel,
 }: {
@@ -128,6 +129,7 @@ export function DialogForm({
 	children?: ReactNode;
 	submit: string;
 	danger?: boolean;
+	disabled?: boolean;
 	onSubmit: (data: FormData) => Promise<unknown> | unknown;
 	onCancel: () => void;
 }) {
@@ -158,7 +160,7 @@ export function DialogForm({
 				<button type="button" className="btn" onClick={onCancel}>
 					Cancel
 				</button>
-				<button type="submit" disabled={busy} className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}>
+				<button type="submit" disabled={busy || disabled} className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}>
 					{submit}
 				</button>
 			</div>

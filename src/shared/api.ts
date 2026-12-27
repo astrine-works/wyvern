@@ -283,6 +283,8 @@ export interface Alert {
 	message: string;
 	severity: 'warn' | 'crit';
 	since: number;
+	/** Hidden until it clears or gets worse. */
+	dismissed: boolean;
 }
 export interface Channels {
 	discord: string;
@@ -308,6 +310,136 @@ export interface SessionInfo {
 	ip: string;
 	agent: string;
 	current: boolean;
+}
+
+// ---- repos on servers ----
+
+/** A git repo the user added. */
+export interface Repo {
+	serverId: number;
+	path: string;
+	/** Runs in the repo after a pull. Empty: a deploy only pulls. */
+	deploy: string;
+	deploySudo: boolean;
+}
+export interface GitCommit {
+	hash: string;
+	when: number;
+	author: string;
+	subject: string;
+}
+export interface RepoStatus {
+	owner: string;
+	branch: string | null; // null when detached
+	upstream: string | null;
+	/** Compared with the last fetch. */
+	ahead: number;
+	behind: number;
+	changed: number;
+	conflicts: number;
+	/** An unfinished merge, rebase, cherry-pick or revert. */
+	busy: string | null;
+	remote: string | null;
+	github: string | null; // owner/name
+	last: GitCommit | null;
+	fetched: number | null;
+}
+export interface RepoView extends Repo {
+	status: RepoStatus | null;
+	error: { code: ErrorCode; message: string } | null;
+}
+export interface GitBranch {
+	name: string;
+	remote: boolean;
+	current: boolean;
+	upstream: string | null;
+	when: number;
+}
+export interface RepoDetail {
+	repo: RepoView;
+	commits: GitCommit[];
+	branches: GitBranch[];
+}
+export interface ChangedFile {
+	path: string;
+	from: string | null;
+	kind: 'added' | 'modified' | 'deleted' | 'renamed' | 'conflict';
+}
+export interface RepoChanges {
+	files: ChangedFile[];
+	diff: string;
+	truncated: boolean;
+	author: string | null; // who git would name, null when it does not know
+}
+export interface FoundRepo {
+	path: string;
+	branch: string | null;
+	remote: string | null;
+}
+
+// ---- GitHub ----
+
+export interface GitHubStatus {
+	user: string | null;
+	clientId: string | null;
+	/** Waiting for the user to enter `code` at `url`. */
+	flow: { code: string; url: string; expires: number } | null;
+	problem: string | null;
+}
+export type MergeMethod = 'squash' | 'merge' | 'rebase';
+export interface GitHubRepo {
+	slug: string;
+	description: string;
+	private: boolean;
+	archived: boolean;
+	branch: string;
+	pushed: number;
+	open: number; // issues and pull requests
+	url: string;
+	canPush: boolean;
+	canAdmin: boolean;
+	merge: MergeMethod[];
+}
+export interface GitHubPull {
+	number: number;
+	title: string;
+	author: string;
+	head: string;
+	base: string;
+	sha: string;
+	draft: boolean;
+	updated: number;
+	url: string;
+}
+export interface GitHubPullDetail extends GitHubPull {
+	body: string;
+	additions: number;
+	deletions: number;
+	files: number;
+	mergeable: boolean | null; // null while GitHub works it out
+	mergeState: string;
+}
+export interface GitHubIssue {
+	number: number;
+	title: string;
+	body: string;
+	author: string;
+	labels: string[];
+	comments: number;
+	updated: number;
+	url: string;
+}
+export interface GitHubRun {
+	id: number;
+	workflow: string;
+	title: string;
+	branch: string;
+	event: string;
+	state: string;
+	finished: boolean;
+	started: number;
+	updated: number;
+	url: string;
 }
 
 export type AuthStatus =

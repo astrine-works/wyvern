@@ -1,5 +1,5 @@
 import ssh2 from 'ssh2';
-import type { Caps, NewServer, Snippet } from '../shared/api.ts';
+import type { Caps, NewServer, Repo, Snippet } from '../shared/api.ts';
 import type { Vault } from './crypto.ts';
 import type { Db } from './db.ts';
 import { ApiError } from './errors.ts';
@@ -159,6 +159,29 @@ export class Store {
 				SET type = excluded.type, key = excluded.key, fingerprint = excluded.fingerprint, confirmed = excluded.confirmed`,
 			)
 			.run(id, k.type, k.key, k.fingerprint, Date.now());
+	}
+
+	repos(): Repo[] {
+		return (this.#db.prepare('SELECT * FROM repos ORDER BY path').all() as { server_id: number; path: string; deploy: string; deploy_sudo: number }[]).map((r) => ({
+			serverId: r.server_id,
+			path: r.path,
+			deploy: r.deploy,
+			deploySudo: r.deploy_sudo === 1,
+		}));
+	}
+	repo(serverId: number, path: string): Repo {
+		const r = this.repos().find((x) => x.serverId === serverId && x.path === path);
+		if (!r) throw new ApiError('not-found', 'That repo is not in Wyvern. Add it first.');
+		return r;
+	}
+	addRepo(serverId: number, path: string) {
+		this.#db.prepare('INSERT OR IGNORE INTO repos (server_id, path) VALUES (?, ?)').run(serverId, path);
+	}
+	saveDeploy(r: Repo) {
+		this.#db.prepare('UPDATE repos SET deploy = ?, deploy_sudo = ? WHERE server_id = ? AND path = ?').run(r.deploy, Number(r.deploySudo), r.serverId, r.path);
+	}
+	removeRepo(serverId: number, path: string) {
+		this.#db.prepare('DELETE FROM repos WHERE server_id = ? AND path = ?').run(serverId, path);
 	}
 
 	snippets(): Snippet[] {

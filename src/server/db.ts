@@ -83,6 +83,20 @@ const migrations: string[] = [
 		('offline', 0, 2), ('disk', 90, 0), ('memory', 95, 5), ('unit', 0, 0), ('cert', 14, 0);
 	CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID;
 	`,
+	`
+	CREATE TABLE dismissed_alerts (
+		key TEXT PRIMARY KEY,
+		server_id INTEGER NOT NULL REFERENCES servers ON DELETE CASCADE,
+		severity TEXT NOT NULL
+	) STRICT, WITHOUT ROWID;
+	CREATE TABLE repos (
+		server_id INTEGER NOT NULL REFERENCES servers ON DELETE CASCADE,
+		path TEXT NOT NULL,
+		deploy TEXT NOT NULL DEFAULT '',
+		deploy_sudo INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (server_id, path)
+	) STRICT, WITHOUT ROWID;
+	`,
 ];
 
 export type Db = DatabaseSync;

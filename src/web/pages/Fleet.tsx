@@ -150,7 +150,7 @@ function Row({ server: s }: { server: ServerView }) {
 }
 
 function Attention() {
-	const alerts = useStore((s) => s.alerts);
+	const alerts = useStore((s) => s.alerts).filter((a) => !a.dismissed);
 	const servers = useStore((s) => s.servers);
 	const groups = [...Map.groupBy(alerts, (a) => a.serverId).values()]; // alerts arrive worst first
 	const waiting = servers.filter((s) => s.state === 'unverified');

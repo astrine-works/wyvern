@@ -1,6 +1,7 @@
-import { Bell } from 'lucide-react';
+import { Bell, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { Alert } from '../../shared/api.ts';
+import { api, attempt } from '../lib/api.ts';
 import { duration } from '../lib/format.ts';
 import { Link } from '../lib/router.tsx';
 import { useStore } from '../lib/store.ts';
@@ -14,9 +15,12 @@ function whereTo(a: Alert): string {
 	return server;
 }
 
+export const dismissAlerts = (alerts: Alert[], dismissed: boolean) => attempt(() => api.post('/alerts/dismiss', { keys: alerts.map((a) => a.key), dismissed }));
+
 /** The bell in the header, with every active alert under it. */
 export function AlertsMenu() {
-	const alerts = useStore((s) => s.alerts); // worst first
+	const all = useStore((s) => s.alerts); // worst first
+	const alerts = all.filter((a) => !a.dismissed);
 	const menu = useRef<HTMLDivElement>(null);
 	const [, opened] = useState(0); // renders again, so the ages are right when it opens
 	if (!alerts.length) return null;
@@ -38,20 +42,26 @@ export function AlertsMenu() {
 			>
 				<ul className="max-h-[min(60vh,440px)] overflow-auto p-1.5">
 					{alerts.map((a) => (
-						<li key={a.key}>
-							<Link href={whereTo(a)} onClick={close} className="flex items-start gap-2 rounded-md px-2.5 py-1.5 hover:bg-raised">
+						<li key={a.key} className="enter flex items-start rounded-md pr-1 hover:bg-raised">
+							<Link href={whereTo(a)} onClick={close} className="flex min-w-0 flex-1 items-start gap-2 py-1.5 pl-2.5">
 								<SeverityIcon severity={a.severity} />
 								<span className="min-w-0 flex-1 break-words">
 									<span className="font-medium">{a.serverName}</span> <span className="text-muted">{a.message}</span>
 								</span>
 								<span className="text-xs leading-5 text-muted">{duration(Date.now() - a.since)}</span>
 							</Link>
+							<button type="button" className="btn btn-ghost btn-icon ml-1 h-8" aria-label={`Dismiss ${a.serverName} ${a.message}`} title="Dismiss until it clears" onClick={() => dismissAlerts([a], true)}>
+								<X size={13} />
+							</button>
 						</li>
 					))}
 				</ul>
-				<div className="border-t border-line p-1.5">
-					<Link href="/alerts" onClick={close} className="btn btn-ghost w-full">
-						Alert rules
+				<div className="flex gap-1.5 border-t border-line p-1.5">
+					<button type="button" className="btn btn-ghost flex-1" onClick={() => dismissAlerts(alerts, true)}>
+						Dismiss all
+					</button>
+					<Link href="/alerts" onClick={close} className="btn btn-ghost flex-1">
+						{all.length > alerts.length ? `${all.length - alerts.length} dismissed` : 'Alert rules'}
 					</Link>
 				</div>
 			</div>

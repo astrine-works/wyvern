@@ -7,6 +7,7 @@ import { Auth } from './auth.ts';
 import type { Options } from './config.ts';
 import { openVault } from './crypto.ts';
 import { openDb, Settings } from './db.ts';
+import { GitHub } from './github.ts';
 import { History } from './history.ts';
 import { Runs } from './runs.ts';
 import { Engine } from './ssh/engine.ts';
@@ -27,6 +28,7 @@ export class Panel {
 	readonly runs: Runs;
 	readonly audit: Audit;
 	readonly alerts: Alerts;
+	readonly github: GitHub;
 	readonly #db;
 	readonly #timers: NodeJS.Timeout[] = [];
 	readonly #listeners = new Set<(e: PanelEvent) => void>();
@@ -48,6 +50,7 @@ export class Panel {
 		this.alerts = new Alerts({ db: this.#db, settings: this.settings, vault, engine: this.engine, store: this.store, certs: this.certs }, (alerts) =>
 			emit({ type: 'alerts', alerts }),
 		);
+		this.github = new GitHub(this.settings, vault, options.github);
 		this.engine.on('changed', (h) => emit({ type: 'server', server: this.view(h.id) }));
 		this.engine.on('sample', (h, sample) => emit({ type: 'sample', id: h.id, sample }));
 		this.engine.on('removed', (id) => emit({ type: 'server-removed', id }));
@@ -65,6 +68,7 @@ export class Panel {
 	}
 	stop() {
 		this.#timers.forEach(clearInterval);
+		this.github.cancel();
 		this.tunnels.closeAll();
 		this.engine.stop();
 		this.#db.close();

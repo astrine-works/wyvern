@@ -1,4 +1,4 @@
-import { Bell, LayoutList, LogOut, ScrollText, Search, Server, Settings, SquareTerminal, UserRound } from 'lucide-react';
+import { Bell, FolderGit2, LayoutList, LogOut, ScrollText, Search, Server, Settings, SquareTerminal, UserRound } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import type { AuditEntry } from '../shared/api.ts';
 import { api, attempt } from './lib/api.ts';
@@ -10,6 +10,9 @@ import { AlertsPage } from './pages/Alerts.tsx';
 import { AuditPage } from './pages/Audit.tsx';
 import { Login, Setup } from './pages/Auth.tsx';
 import { Fleet } from './pages/Fleet.tsx';
+import { GitHubRepoPage } from './pages/GitHub.tsx';
+import { RepoPage } from './pages/Repo.tsx';
+import { ReposPage } from './pages/Repos.tsx';
 import { RunPage } from './pages/Run.tsx';
 import { ServerPage } from './pages/Server.tsx';
 import { Servers } from './pages/Servers.tsx';
@@ -37,6 +40,7 @@ export function App() {
 const nav = [
 	['/', 'Fleet', LayoutList],
 	['/servers', 'Servers', Server],
+	['/repos', 'Repos', FolderGit2],
 	['/run', 'Run', SquareTerminal],
 	['/alerts', 'Alerts', Bell],
 	['/audit', 'Audit', ScrollText],
@@ -48,7 +52,7 @@ function Shell() {
 	const auth = useStore((s) => s.auth);
 	usePaletteKey();
 	// tabs of one server share a screen, so its header stays put between them
-	const screen = /^\/servers\/\d+/.exec(pathname)?.[0] ?? pathname;
+	const screen = /^\/servers\/\d+/.exec(pathname)?.[0] ?? (pathname === '/repos/github' ? '/repos' : pathname);
 	const links = [...nav, ['/settings', 'Settings', Settings] as const];
 	const active = links.findIndex(([href]) => (href === '/' ? pathname === '/' : pathname.startsWith(href)));
 	useEffect(() => {
@@ -121,6 +125,10 @@ function Shell() {
 function Page({ path }: { path: string }): ReactNode {
 	const server = /^\/servers\/(\d+)(?:\/([a-z]+))?$/.exec(path);
 	if (server) return <ServerPage key={server[1]} id={Number(server[1])} tab={server[2] ?? 'overview'} />;
+	const repo = /^\/repos\/(\d+)$/.exec(path)?.[1];
+	if (repo) return <RepoPage id={Number(repo)} />;
+	const slug = /^\/repos\/github\/([\w-]+\/[\w.-]+)$/.exec(path)?.[1];
+	if (slug) return <GitHubRepoPage key={slug} slug={slug} />;
 	switch (path) {
 		case '/':
 			return <Fleet />;
@@ -128,6 +136,9 @@ function Page({ path }: { path: string }): ReactNode {
 			return <Servers />;
 		case '/servers/new':
 			return <AddServer />;
+		case '/repos':
+		case '/repos/github':
+			return <ReposPage />;
 		case '/run':
 			return <RunPage />;
 		case '/alerts':

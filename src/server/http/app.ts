@@ -9,6 +9,7 @@ import type { AuthStatus, Channels, MetricsRange } from '../../shared/api.ts';
 import { installScript } from '../../shared/install.ts';
 import * as containers from '../actions/containers.ts';
 import * as files from '../actions/files.ts';
+import * as git from '../actions/git.ts';
 import { listListeners } from '../actions/network.ts';
 import * as processes from '../actions/processes.ts';
 import * as services from '../actions/services.ts';
@@ -18,6 +19,7 @@ import { ApiError, message, toApiError } from '../errors.ts';
 import * as input from '../input.ts';
 import { Input } from '../input.ts';
 import type { Panel } from '../panel.ts';
+import { cleanRemote } from '../parse/git.ts';
 import { fingerprint, type Host } from '../ssh/host.ts';
 import { Cmd, sh } from '../ssh/sh.ts';
 import { readSshConfig, configKey } from '../sshconfig.ts';
@@ -499,6 +501,201 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		return c.json({});
 	});
 
+	// ---- repos on servers ----
+
+	const { github } = panel;
+	const repoPath = (b: Input) => input.absolutePath(b.text('path', { max: 4096, label: 'Path' }));
+	/** Git only runs in repos the user added, see actions/git.ts. */
+	const managed = (h: Host, path: string | undefined) => store.repo(h.id, input.absolutePath(path));
+
+	api.get('/repos', (c) => c.json(store.repos()));
+	api.get('/servers/:id/repos', async (c) => {
+		const h = host(c);
+		return c.json(await git.listRepos(h, store.repos().filter((r) => r.serverId === h.id), github.host));
+	});
+	api.get('/servers/:id/repos/found', async (c) => {
+		const h = host(c);
+		const known = new Set(store.repos().filter((r) => r.serverId === h.id).map((r) => r.path));
+		return c.json((await git.findRepos(h)).filter((r) => !known.has(r.path)));
+	});
+	api.post('/servers/:id/repos', async (c) => {
+		const h = host(c);
+		const path = repoPath(await body(c));
+		const root = await on(c, h, 'repo.add', path, async () => {
+			const top = await git.repoRoot(h, path);
+			store.addRepo(h.id, top);
+			return top;
+		});
+		return c.json({ path: root });
+	});
+	api.delete('/servers/:id/repos', async (c) => {
+		const h = host(c);
+		const { path } = managed(h, c.req.query('path'));
+		await on(c, h, 'repo.remove', path, () => store.removeRepo(h.id, path));
+		return c.json({});
+	});
+	api.get('/servers/:id/repo', async (c) => {
+		const h = host(c);
+		return c.json(await git.repoDetail(h, managed(h, c.req.query('path')), github.host));
+	});
+	api.get('/servers/:id/repo/changes', async (c) => {
+		const h = host(c);
+		return c.json(await git.repoChanges(h, managed(h, c.req.query('path')).path));
+	});
+	for (const [name, fn] of [['fetch', git.fetchRepo], ['pull', git.pullRepo], ['push', git.pushRepo]] as const) {
+		api.post(`/servers/:id/repo/${name}`, async (c) => {
+			const h = host(c);
+			const { path } = managed(h, repoPath(await body(c)));
+			await on(c, h, `repo.${name}`, path, () => fn(h, path));
+			return c.json({});
+		});
+	}
+	api.post('/servers/:id/repo/switch', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const { path } = managed(h, repoPath(b));
+		const branch = input.branchName(b.text('branch', { label: 'Branch' }));
+		await on(c, h, 'repo.switch', `${path} to ${branch}`, () => git.switchBranch(h, path, branch, b.bool('create')));
+		return c.json({});
+	});
+	api.post('/servers/:id/repo/commit', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const { path } = managed(h, repoPath(b));
+		const msg = b.text('message', { max: 20_000, label: 'Message' });
+		const list = b.has('files') ? b.list('files', 5000) : null;
+		if (list && (!list.length || !list.every((f): f is string => typeof f === 'string' && f !== '' && !f.includes('\0')))) throw new ApiError('bad-request', 'Choose the files to commit.');
+		const author = b.has('name') ? { name: b.text('name', { max: 200, label: 'Name' }), email: b.text('email', { max: 200, label: 'Email' }) } : null;
+		await on(c, h, 'repo.commit', `${path}: ${msg.split('\n')[0]}`, () => git.commitRepo(h, path, { message: msg, files: list as string[] | null, author }));
+		return c.json({});
+	});
+	api.put('/servers/:id/repo/deploy', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const r = { ...managed(h, repoPath(b)), deploy: b.text('deploy', { min: 0, max: 64 * 1024, label: 'Script' }), deploySudo: b.bool('sudo') };
+		await on(c, h, 'repo.deploy-edit', `${r.path}: ${r.deploySudo ? 'as root: ' : ''}${r.deploy}`, () => store.saveDeploy(r));
+		return c.json({});
+	});
+	api.post('/servers/:id/repo/deploy', async (c) => {
+		const h = host(c);
+		const r = managed(h, repoPath(await body(c)));
+		const { cmd, sudo } = await git.deployCmd(h, r);
+		const run = panel.runs.start({
+			title: `Deploy ${r.path}`,
+			script: r.deploy,
+			sudo,
+			hosts: [h],
+			cmd: () => cmd,
+			locale: true,
+			finished: (_, t) => panel.audit.add({ serverId: h.id, serverName: h.target.name, action: 'repo.deploy', detail: r.path, ok: t.status === 'done', ip: c.get('ip') }),
+		});
+		return c.json(run);
+	});
+
+	/** Gives a server its own key to one GitHub repo. The account's token stays in the panel. */
+	const allow = async (c: Ctx, h: Host, slug: string, write: boolean, path: string | null) =>
+		on(c, h, 'github.key', `${slug}${write ? ' with push' : ''}`, async () => {
+			const key = await git.deployKey(h, slug, await github.knownHosts(), path);
+			await github.allowKey(slug, `wyvern: ${h.target.name}`, key, write);
+		});
+	const slugIn = (b: Input) => input.repoSlug(...(b.text('github', { max: 201, label: 'Repo' }).split('/', 2) as [string, string?]));
+	api.post('/servers/:id/repos/clone', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const path = repoPath(b);
+		const slug = b.has('github') ? slugIn(b) : null;
+		const url = slug ? github.sshUrl(slug) : input.cloneUrl(b.text('url', { max: 2048, label: 'URL' }));
+		await git.prepareClone(h, path);
+		if (slug) await allow(c, h, slug, b.bool('write'), null);
+		const shown = cleanRemote(url);
+		const run = panel.runs.start({
+			title: `Clone ${shown}`,
+			script: `git clone ${shown} ${path}`,
+			sudo: false,
+			hosts: [h],
+			cmd: () => git.cloneCmd(url, path, slug && git.deployKeySsh(slug)),
+			locale: true,
+			finished: (_, t) => {
+				if (t.status === 'done') store.addRepo(h.id, path);
+				panel.audit.add({ serverId: h.id, serverName: h.target.name, action: 'repo.clone', detail: `${shown} to ${path}`, ok: t.status === 'done', ip: c.get('ip') });
+			},
+		});
+		return c.json(run);
+	});
+	api.post('/servers/:id/repo/link', async (c) => {
+		const h = host(c);
+		const b = await body(c);
+		const { path } = managed(h, repoPath(b));
+		const slug = slugIn(b);
+		await allow(c, h, slug, b.bool('write'), path);
+		await git.useDeployKey(h, path, slug, github.sshUrl(slug));
+		return c.json({});
+	});
+
+	// ---- GitHub ----
+
+	api.get('/github', (c) => c.json(github.status()));
+	api.post('/github/connect', async (c) => {
+		fresh(c);
+		const id = (await body(c)).text('clientId', { max: 100, label: 'Client ID' }).trim();
+		if (!/^[\w.-]+$/.test(id)) throw new ApiError('bad-request', 'That is not a client ID.');
+		return c.json(await act(c, null, 'github.connect', '', () => github.connect(id)));
+	});
+	api.post('/github/cancel', (c) => {
+		github.cancel();
+		return c.json(github.status());
+	});
+	api.delete('/github', async (c) => {
+		await act(c, null, 'github.disconnect', '', () => github.disconnect());
+		return c.json(github.status());
+	});
+	const slugOf = (c: Ctx) => input.repoSlug(c.req.param('owner'), c.req.param('name'));
+	const hub = '/github/repos/:owner/:name';
+	api.get('/github/repos', async (c) => c.json(await github.repos(c.req.query('refresh') === '1')));
+	api.get(hub, async (c) => c.json(await github.repo(slugOf(c))));
+	api.get(`${hub}/pulls`, async (c) => c.json(await github.pulls(slugOf(c))));
+	api.get(`${hub}/pulls/:n`, async (c) => c.json(await github.pull(slugOf(c), idParam(c, 'n'))));
+	api.get(`${hub}/issues`, async (c) => c.json(await github.issues(slugOf(c))));
+	api.get(`${hub}/runs`, async (c) => c.json(await github.runs(slugOf(c))));
+	api.post(`${hub}/pulls/:n/merge`, async (c) => {
+		const [slug, n, b] = [slugOf(c), idParam(c, 'n'), await body(c)];
+		const method = b.oneOf('method', ['squash', 'merge', 'rebase'] as const);
+		const sha = b.text('sha', { max: 64 });
+		await act(c, null, 'github.merge', `${slug}#${n}`, () => github.merge(slug, n, method, sha));
+		return c.json({});
+	});
+	api.post(`${hub}/pulls/:n/state`, async (c) => {
+		const [slug, n] = [slugOf(c), idParam(c, 'n')];
+		const state = (await body(c)).oneOf('state', ['open', 'closed'] as const);
+		await act(c, null, `github.${state === 'open' ? 'reopen' : 'close'}`, `${slug}#${n}`, () => github.setPullState(slug, n, state));
+		return c.json({});
+	});
+	api.post(`${hub}/issues`, async (c) => {
+		const [slug, b] = [slugOf(c), await body(c)];
+		const title = b.text('title', { max: 256, label: 'Title' });
+		const text = b.text('body', { min: 0, max: 65_536, label: 'Description' });
+		await act(c, null, 'github.issue', `${slug}: ${title}`, () => github.openIssue(slug, title, text));
+		return c.json({});
+	});
+	api.post(`${hub}/issues/:n/state`, async (c) => {
+		const [slug, n] = [slugOf(c), idParam(c, 'n')];
+		const state = (await body(c)).oneOf('state', ['open', 'closed'] as const);
+		await act(c, null, `github.${state === 'open' ? 'reopen' : 'close'}`, `${slug}#${n}`, () => github.setIssueState(slug, n, state));
+		return c.json({});
+	});
+	api.post(`${hub}/issues/:n/comments`, async (c) => {
+		const [slug, n] = [slugOf(c), idParam(c, 'n')];
+		const text = (await body(c)).text('body', { max: 65_536, label: 'Comment' });
+		await act(c, null, 'github.comment', `${slug}#${n}`, () => github.comment(slug, n, text));
+		return c.json({});
+	});
+	api.post(`${hub}/runs/:n`, async (c) => {
+		const [slug, n] = [slugOf(c), idParam(c, 'n')];
+		const action = (await body(c)).oneOf('action', ['rerun', 'rerun-failed-jobs', 'cancel'] as const);
+		await act(c, null, action === 'cancel' ? 'github.cancel' : 'github.rerun', `${slug} run ${n}`, () => github.runAction(slug, n, action));
+		return c.json({});
+	});
+
 	// ---- alerts and audit ----
 
 	const rule = (b: Input) => ({
@@ -538,6 +735,16 @@ export function createApp(panel: Panel, sockets: Sockets) {
 		const b = await body(c);
 		const kind = b.oneOf('kind', ['discord', 'ntfy', 'webhook'] as const);
 		await act(c, null, 'alert.test', kind, () => panel.alerts.test(kind, input.httpUrl(b.text('url', { max: 2048, label: 'URL' }))));
+		return c.json({});
+	});
+	api.post('/alerts/dismiss', async (c) => {
+		const b = await body(c);
+		const dismissed = b.bool('dismissed');
+		const changed = panel.alerts.dismiss(b.list('keys', 10_000).map(String), dismissed);
+		for (const list of Map.groupBy(changed, (a) => a.serverId).values()) {
+			const { serverId, serverName } = list[0]!;
+			panel.audit.add({ serverId, serverName, action: dismissed ? 'alert.dismiss' : 'alert.restore', detail: list.map((a) => a.message).join(', '), ok: true, ip: c.get('ip') });
+		}
 		return c.json({});
 	});
 	api.get('/audit', (c) => {

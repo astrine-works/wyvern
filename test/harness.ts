@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import { totp } from '../src/server/crypto.ts';
+import { GITHUB, type GitHubUrls } from '../src/server/config.ts';
 import { type Running, startServer } from '../src/server/server.ts';
 import type { ConnState, PanelEvent, ServerView, StreamStatus } from '../src/shared/api.ts';
 import { installCommand } from '../src/shared/install.ts';
@@ -41,9 +42,10 @@ export class TestPanel {
 	cookie = '';
 	port = 0;
 	secret = '';
+	github: GitHubUrls = GITHUB;
 
 	async start() {
-		this.running = await startServer({ host: '127.0.0.1', port: this.port, dataDir: this.dir, tls: null, trustProxy: false, publicUrl: null, skipCode: false });
+		this.running = await startServer({ host: '127.0.0.1', port: this.port, dataDir: this.dir, tls: null, trustProxy: false, publicUrl: null, skipCode: false, github: this.github });
 		this.port = Number(new URL(this.running.url).port);
 		return this;
 	}

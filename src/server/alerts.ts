@@ -57,6 +57,27 @@ export class Alerts {
 		this.evaluate();
 	}
 
+	#dismissed(): Map<string, Alert['severity']> {
+		const rows = this.#db.prepare('SELECT key, severity FROM dismissed_alerts').all() as { key: string; severity: Alert['severity'] }[];
+		return new Map(rows.map((r) => [r.key, r.severity]));
+	}
+	/** Hides active alerts or brings them back. Returns the ones it changed. */
+	dismiss(keys: string[], dismissed: boolean): Alert[] {
+		const changed = [...new Set(keys)].flatMap((k) => this.#active.get(k) ?? []).filter((a) => a.dismissed !== dismissed);
+		for (const a of changed) {
+			if (dismissed) this.#db.prepare('INSERT OR REPLACE INTO dismissed_alerts VALUES (?, ?, ?)').run(a.key, a.serverId, a.severity);
+			else this.#db.prepare('DELETE FROM dismissed_alerts WHERE key = ?').run(a.key);
+			this.#active.set(a.key, { ...a, dismissed });
+		}
+		if (changed.length) this.#changed(this.active());
+		return changed;
+	}
+	/** Whether a condition that is missing is really gone, rather than not looked at yet. */
+	#known(serverId: number): boolean {
+		const h = this.#engine.get(serverId);
+		return h.up && h.sampler.last !== null && (h.failedUnits !== null || h.caps?.init !== 'systemd');
+	}
+
 	channels(): Channels {
 		const sealed = this.#settings.get('channels');
 		return sealed ? JSON.parse(this.#vault.open(sealed, 'channels')) : { discord: '', ntfy: '', webhook: '' };
@@ -123,16 +144,25 @@ export class Alerts {
 		const now = Date.now();
 		const conditions = this.#conditions();
 		for (const key of this.#since.keys()) if (!conditions.has(key)) this.#since.delete(key);
+		const dismissed = this.#dismissed();
+		for (const key of dismissed.keys()) {
+			if (conditions.has(key) || !this.#known(Number.parseInt(key, 10))) continue;
+			dismissed.delete(key);
+			this.#db.prepare('DELETE FROM dismissed_alerts WHERE key = ?').run(key);
+		}
 		const next = new Map<string, Alert>();
 		for (const [key, { minutes, ...c }] of conditions) {
 			const since = this.#since.get(key) ?? now;
 			this.#since.set(key, since);
-			if (now - since >= minutes * 60_000) next.set(key, { ...c, since });
+			if (now - since < minutes * 60_000) continue;
+			const at = dismissed.get(key);
+			next.set(key, { ...c, since, dismissed: at !== undefined && (at === 'crit' || c.severity === 'warn') });
 		}
-		const fired = [...next.values()].filter((a) => !this.#active.has(a.key));
+		// one that was dismissed and got worse counts as new
+		const fired = [...next.values()].filter((a) => !a.dismissed && (this.#active.get(a.key)?.dismissed ?? true));
 		// a server that went away has not recovered: its other alerts end quietly
-		const cleared = [...this.#active.values()].filter((a) => !next.has(a.key) && this.#store.servers().some((s) => s.id === a.serverId) && (this.#engine.get(a.serverId).up || a.kind === 'offline'));
-		const same = !fired.length && next.size === this.#active.size && [...next].every(([k, a]) => this.#active.get(k)?.message === a.message);
+		const cleared = [...this.#active.values()].filter((a) => !a.dismissed && !next.has(a.key) && this.#store.servers().some((s) => s.id === a.serverId) && (this.#engine.get(a.serverId).up || a.kind === 'offline'));
+		const same = !fired.length && next.size === this.#active.size && [...next].every(([k, a]) => this.#active.get(k)?.message === a.message && this.#active.get(k)?.dismissed === a.dismissed);
 		this.#active = next;
 		if (!same) this.#changed(this.active());
 		this.#queue(fired, false);
@@ -170,7 +200,7 @@ export class Alerts {
 	}
 
 	async test(kind: keyof Channels, url: string) {
-		const alert = { key: 'test', kind: 'offline', serverId: 0, serverName: 'Wyvern', message: 'test alert', severity: 'warn', since: Date.now() } satisfies Alert;
+		const alert = { key: 'test', kind: 'offline', serverId: 0, serverName: 'Wyvern', message: 'test alert', severity: 'warn', since: Date.now(), dismissed: false } satisfies Alert;
 		try {
 			await deliver(kind, url, 'Wyvern: test alert. Alerts will arrive here.', [alert], false);
 		} catch (e) {
@@ -186,7 +216,7 @@ async function deliver(kind: keyof Channels, url: string, text: string, alerts: 
 			? { headers: json, body: JSON.stringify({ content: text, allowed_mentions: { parse: [] } }) }
 			: kind === 'ntfy'
 				? { headers: { title: 'Wyvern', priority: !resolved && alerts.some((a) => a.severity === 'crit') ? 'high' : 'default' }, body: text }
-				: { headers: json, body: JSON.stringify({ text, resolved, alerts }) };
+				: { headers: json, body: JSON.stringify({ text, resolved, alerts: alerts.map(({ dismissed: _, ...a }) => a) }) };
 	const res = await fetch(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000), ...init });
 	await res.body?.cancel();
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);

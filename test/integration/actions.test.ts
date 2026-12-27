@@ -270,6 +270,34 @@ test('alerts fire once, reach the webhook and resolve', async () => {
 	await until('the resolution', () => got.some((g) => g.text === `Resolved: ${name}`));
 	assert.equal(got.filter((g) => g.text === name).length, 1);
 	assert.ok(!JSON.stringify(panel.running.panel.settings.get('channels')).includes('127.0.0.1'), 'webhook URLs are stored sealed');
+
+	// dismissed: hidden and quiet until it clears, then an alert like any other
+	const mine = () => alerts.active().find((a) => a.message === 'broken.service failed' && a.serverId === ids.nopw);
+	const fail = async () => {
+		debian.exec('systemctl start broken.service || true');
+		await h.refreshFacts();
+		alerts.evaluate();
+	};
+	const recover = async () => {
+		debian.exec('systemctl reset-failed');
+		await h.refreshFacts();
+		alerts.evaluate();
+	};
+	await fail();
+	await until('the second alert', () => got.filter((g) => g.text === name).length === 2);
+	await panel.post('/alerts/dismiss', { keys: [mine()!.key, 'made up'], dismissed: true });
+	alerts.evaluate();
+	assert.equal(mine()!.dismissed, true);
+	await panel.post('/alerts/dismiss', { keys: [mine()!.key], dismissed: false });
+	assert.equal(mine()!.dismissed, false);
+	await panel.post('/alerts/dismiss', { keys: [mine()!.key], dismissed: true });
+	await recover();
+	assert.equal(mine(), undefined);
+	await fail();
+	assert.equal(mine()!.dismissed, false, 'a new failure is a new alert');
+	await until('the third alert', () => got.filter((g) => g.text === name).length === 3);
+	assert.equal(got.filter((g) => g.text === `Resolved: ${name}`).length, 1, 'a dismissed alert resolves quietly');
+	await recover();
 	hook.close();
 });
 

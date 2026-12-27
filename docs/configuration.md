@@ -142,6 +142,10 @@ The webhook body:
 }
 ```
 
+Dismiss an alert under the bell to hide it and stop its messages. It comes back if the problem
+returns after clearing, or gets worse. Dismissed alerts are listed under **Alerts**, where you can
+restore them.
+
 Alerts are only sent while Wyvern runs. It cannot tell you that its own machine went down.
 
 ## How long data is kept

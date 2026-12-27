@@ -9,6 +9,7 @@ RUN useradd -m -s /bin/bash nopw && echo 'nopw ALL=(ALL) NOPASSWD: ALL' > /etc/s
 RUN printf '[Service]\nExecStart=/bin/sleep infinity\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/demo.service \
 	&& printf '[Service]\nType=oneshot\nExecStart=/bin/false\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/broken.service \
 	&& systemctl enable demo.service broken.service
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git
 VOLUME /var/lib/docker
 # see run-args.ts: never let systemd in here touch a hardware watchdog
 RUN mkdir -p /etc/systemd/system.conf.d && printf '[Manager]\nRuntimeWatchdogSec=off\nRebootWatchdogSec=off\nKExecWatchdogSec=off\n' > /etc/systemd/system.conf.d/no-watchdog.conf
