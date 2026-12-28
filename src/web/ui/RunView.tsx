@@ -1,5 +1,5 @@
 import { Ban, CircleAlert, CircleCheck, CircleDashed, KeyRound, LoaderCircle } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { Run, RunStatus, RunTarget } from '../../shared/api.ts';
 import { api, attempt } from '../lib/api.ts';
 import { onEvent, useStore } from '../lib/store.ts';
@@ -23,26 +23,43 @@ export function RunView({ id, compact, finished, again }: { id: string; compact?
 	const live = useStore((s) => s.live);
 	const done = useRef(finished);
 	done.current = finished;
+	const rerun = useRef<(serverIds: number[]) => void>(undefined);
+	const retry = useCallback((serverId: number) => rerun.current?.([serverId]), []);
 	useEffect(() => {
 		let current = true;
+		// output of many servers arrives in small pieces, and drawing each one would lay out all of it again
+		let queued = new Map<number, string>();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const flush = () => {
+			timer = undefined;
+			const add = queued;
+			queued = new Map();
+			setRun((r) => r && { ...r, targets: r.targets.map((t) => (add.has(t.serverId) ? { ...t, output: t.output + add.get(t.serverId) } : t)) });
+		};
 		const load = async () => {
 			const r = await attempt(() => api.get<Run>(`/runs/${id}`));
-			if (current && r) setRun(r);
+			if (!current || !r) return;
+			queued.clear(); // the stored run has these already
+			setRun(r);
 		};
-		const patch = (serverId: number, p: (t: RunTarget) => Partial<RunTarget>) =>
-			setRun((r) => r && { ...r, targets: r.targets.map((t) => (t.serverId === serverId ? { ...t, ...p(t) } : t)) });
+		const patch = (target: Omit<RunTarget, 'output'>) =>
+			setRun((r) => r && { ...r, targets: r.targets.map((t) => (t.serverId === target.serverId ? { ...t, ...target } : t)) });
 		const off = onEvent((e) => {
 			if (e.type === 'run' && e.id === id) {
-				patch(e.target.serverId, () => e.target);
+				patch(e.target);
 				if (e.finished) {
 					void load(); // chunks sent while the first load was under way are only in the stored run
 					done.current?.();
 				}
-			} else if (e.type === 'run-output' && e.id === id) patch(e.serverId, (t) => ({ output: t.output + e.chunk }));
+			} else if (e.type === 'run-output' && e.id === id) {
+				queued.set(e.serverId, (queued.get(e.serverId) ?? '') + e.chunk);
+				timer ??= setTimeout(flush, 100);
+			}
 		});
 		void load();
 		return () => {
 			current = false;
+			clearTimeout(timer);
 			off();
 		};
 	}, [id, live]);
@@ -50,6 +67,7 @@ export function RunView({ id, compact, finished, again }: { id: string; compact?
 	const ok = run.targets.filter((t) => t.status === 'done').length;
 	const failed = run.targets.filter(missed);
 	const repeat = again?.(run);
+	rerun.current = repeat;
 	// once nothing moves any more, what went wrong comes first
 	const targets = run.finished ? run.targets.toSorted((a, b) => Number(missed(b)) - Number(missed(a))) : run.targets;
 	return (
@@ -73,13 +91,13 @@ export function RunView({ id, compact, finished, again }: { id: string; compact?
 				</div>
 			)}
 			{targets.map((t) => (
-				<Target key={t.serverId} target={t} open={compact || run.targets.length <= 3 || (t.status === 'failed' && failed.length <= 5)} again={repeat && (() => repeat([t.serverId]))} />
+				<Target key={t.serverId} target={t} open={compact || run.targets.length <= 3 || (t.status === 'failed' && failed.length <= 5)} again={repeat && retry} />
 			))}
 		</div>
 	);
 }
 
-function Target({ target: t, open, again }: { target: RunTarget; open: boolean; again?: () => void }) {
+const Target = memo(function Target({ target: t, open, again }: { target: RunTarget; open: boolean; again?: (serverId: number) => void }) {
 	const { icon: Icon, tone, label } = looks[t.status];
 	const box = useRef<HTMLPreElement>(null);
 	useEffect(() => {
@@ -100,7 +118,7 @@ function Target({ target: t, open, again }: { target: RunTarget; open: boolean; 
 				<div className="px-3 pb-3">
 					{t.error && <p className="mb-2 text-muted">{t.error}</p>}
 					{t.status === 'needs-sudo' && again && (
-						<button type="button" className="btn mb-2" onClick={() => attempt(async () => (await askSudo(t.serverId)) && again())}>
+						<button type="button" className="btn mb-2" onClick={() => attempt(async () => (await askSudo(t.serverId)) && again(t.serverId))}>
 							Enter password and run
 						</button>
 					)}
@@ -114,4 +132,4 @@ function Target({ target: t, open, again }: { target: RunTarget; open: boolean; 
 			)}
 		</details>
 	);
-}
+});

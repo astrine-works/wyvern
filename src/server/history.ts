@@ -21,7 +21,8 @@ function average(rows: MetricsRow[], ts: number): MetricsRow {
 				n++;
 			}
 		}
-		return n ? sum / n : null;
+		// charts need no more, and fifteen digits per value would be most of what the browser downloads
+		return n ? Math.round((100 * sum) / n) / 100 : null;
 	};
 	return [ts, avg(1), avg(2) ?? 0, avg(3) ?? 0, avg(4) ?? 0, avg(5), avg(6)];
 }
@@ -39,7 +40,7 @@ export class History {
 		this.#db = db;
 		this.#put = db.prepare('INSERT OR REPLACE INTO metrics VALUES (?, 60, ?, ?, ?, ?, ?, ?, ?)');
 		this.#quarter = db.prepare(`INSERT OR REPLACE INTO metrics
-			SELECT server_id, 900, ?, avg(cpu), avg(mem), avg(disk), avg(load), avg(rx), avg(tx)
+			SELECT server_id, 900, ?, round(avg(cpu), 2), round(avg(mem), 2), round(avg(disk), 2), round(avg(load), 2), round(avg(rx), 2), round(avg(tx), 2)
 			FROM metrics WHERE server_id = ? AND step = 60 AND ts >= ? AND ts < ? GROUP BY server_id`);
 		this.#read = db.prepare('SELECT ts, cpu, mem, disk, load, rx, tx FROM metrics WHERE server_id = ? AND step = ? AND ts >= ? ORDER BY ts');
 		engine.on('sample', (h, s) => this.#add(h.id, s));
@@ -98,6 +99,9 @@ export class History {
 
 	prune() {
 		const now = Date.now();
-		this.#db.prepare('DELETE FROM metrics WHERE (step = 60 AND ts < ?) OR (step = 900 AND ts < ?)').run(now - DAY, now - 30 * DAY);
+		// naming the servers lets the primary key find the old rows, without reading the whole table
+		const old = this.#db.prepare('DELETE FROM metrics WHERE server_id IN (SELECT id FROM servers) AND step = ? AND ts < ?');
+		old.run(60, now - DAY);
+		old.run(900, now - 30 * DAY);
 	}
 }

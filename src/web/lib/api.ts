@@ -69,32 +69,39 @@ export async function attempt<T>(fn: () => Promise<T>, done?: string): Promise<T
 export interface Loaded<T> {
 	data: T | undefined;
 	error: Failure | null;
-	loading: boolean;
 	reload: () => Promise<void>;
 }
 /** Loads `path`, again every `every` ms while the page is visible. A null path waits. */
 export function useLoad<T>(path: string | null, every = 0): Loaded<T> {
 	const [state, setState] = useState<{ path: string | null; data: T | undefined; error: Failure | null }>({ path: null, data: undefined, error: null });
-	const [loading, setLoading] = useState(false);
 	const current = useRef(path);
 	current.current = path;
+	// a poll and a reload after an action overlap, and the older answer may come last
+	const asked = useRef(0);
+	const answered = useRef(0);
 	const reload = useCallback(async () => {
 		if (!path) return;
-		setLoading(true);
+		const mine = ++asked.current;
+		const late = () => current.current !== path || mine < answered.current;
 		try {
 			const data = await api.get<T>(path);
-			if (current.current === path) setState({ path, data, error: null });
+			if (late()) return;
+			answered.current = mine;
+			setState({ path, data, error: null });
 		} catch (e) {
-			if (current.current === path) setState((s) => ({ path, data: s.path === path ? s.data : undefined, error: e as Failure }));
-		} finally {
-			if (current.current === path) setLoading(false);
+			if (late()) return;
+			answered.current = mine;
+			setState((s) => ({ path, data: s.path === path ? s.data : undefined, error: e as Failure }));
 		}
 	}, [path]);
 	useEffect(() => {
 		let timer: ReturnType<typeof setTimeout>;
 		let stopped = false;
+		let first = true;
 		const tick = async () => {
-			if (!document.hidden) await reload();
+			// the first load happens in a background tab too, or it would never happen without `every`
+			if (first || !document.hidden) await reload();
+			first = false;
 			if (every && !stopped) timer = setTimeout(tick, every);
 		};
 		void tick();
@@ -104,5 +111,5 @@ export function useLoad<T>(path: string | null, every = 0): Loaded<T> {
 		};
 	}, [reload, every]);
 	const fresh = state.path === path;
-	return { data: fresh ? state.data : undefined, error: fresh ? state.error : null, loading: loading || (!fresh && path !== null), reload };
+	return { data: fresh ? state.data : undefined, error: fresh ? state.error : null, reload };
 }

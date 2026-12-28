@@ -46,7 +46,8 @@ function matches(patterns: string[], alias: string): boolean {
 export function resolveConfig(blocks: Block[], home: string): Omit<SshConfigEntry, 'keyUsable' | 'exists'>[] {
 	const aliases = [...new Set(blocks.flatMap((b) => b.patterns).filter((p) => !/[*?!]/.test(p)))];
 	return aliases.map((alias) => {
-		const get = (key: string) => blocks.find((b) => matches(b.patterns, alias) && b.options.some(([k]) => k === key))?.options.find(([k]) => k === key)?.[1] ?? null;
+		const own = blocks.filter((b) => matches(b.patterns, alias));
+		const get = (key: string) => own.flatMap((b) => b.options).find(([k]) => k === key)?.[1] ?? null;
 		const host = (get('hostname') ?? alias).replaceAll('%h', alias);
 		const user = get('user');
 		const identity = get('identityfile');

@@ -21,7 +21,7 @@ export class Engine extends EventEmitter<Events> {
 		super();
 		this.#store = store;
 		this.#deps = {
-			target: (id) => store.servers().find((s) => s.id === id) ?? null,
+			target: (id) => store.find(id),
 			privateKey: (id) => store.privateKey(id),
 			pinned: (id) => store.hostKey(id),
 			jump: (id) => this.get(id),
@@ -72,6 +72,7 @@ export class Engine extends EventEmitter<Events> {
 	view(tab: object, ids: ReadonlySet<number> | null) {
 		if (ids) this.#views.set(tab, ids);
 		else this.#views.delete(tab);
-		for (const h of this.#hosts.values()) h.sampler.viewed = [...this.#views.values()].some((v) => v.has(h.id));
+		const shown = [...this.#views.values()];
+		for (const h of this.#hosts.values()) h.sampler.viewed = shown.some((v) => v.has(h.id));
 	}
 }

@@ -55,10 +55,10 @@ function upload(path: string, size: number, chunk: Buffer, opts: { sudo?: boolea
 
 test('root and user listings agree, including hostile names', async () => {
 	for (const [server, target] of [[id, debian], [small, alpine]] as const) {
-		target.exec(`mkdir -p /srv/l && cd /srv/l && chmod 755 . && touch -- 'a b' "$(printf 'new\\nline')" '-rf' '<img src=x onerror=alert(1)>' .hidden 'ünï' && mkdir dir && ln -s dir to-dir && ln -s gone broken && printf 12345 > five && chmod 4750 five`);
+		target.exec(`mkdir -p /srv/l && cd /srv/l && chmod 755 . && touch -- 'a b' "$(printf 'new\\nline')" '-rf' ./- '<img src=x onerror=alert(1)>' .hidden 'ünï' && mkdir dir && ln -s dir to-dir && ln -s gone broken && printf 12345 > five && chmod 4750 five`);
 		const user = await list('/srv/l', false, server);
 		const names = user.entries.map((e) => e.name).sort();
-		assert.deepEqual(names, ['a b', 'new\nline', '-rf', '<img src=x onerror=alert(1)>', '.hidden', 'ünï', 'dir', 'to-dir', 'broken', 'five'].sort());
+		assert.deepEqual(names, ['a b', 'new\nline', '-rf', '-', '<img src=x onerror=alert(1)>', '.hidden', 'ünï', 'dir', 'to-dir', 'broken', 'five'].sort());
 		const get = (n: string) => user.entries.find((e) => e.name === n)!;
 		assert.deepEqual([get('dir').kind, get('to-dir').target, get('broken').target, get('five').size, get('five').mode.toString(8), get('five').owner], ['dir', 'dir', null, 5, '4750', 'root']);
 		if (server === id) assert.deepEqual(await list('/srv/l', true, server), user);

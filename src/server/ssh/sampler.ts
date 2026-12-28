@@ -106,8 +106,10 @@ export class Sampler {
 	#read(d: Buffer) {
 		if (!this.#asked) return; // only answers count, so a server cannot flood the panel
 		this.#firstByte ||= Date.now();
+		// only the new part, and what may have begun before it, can hold the marker
+		const from = Math.max(0, this.#text.length - 4);
 		this.#text += d.toString('utf8');
-		const end = this.#text.indexOf('@end\n');
+		const end = this.#text.indexOf('@end\n', from);
 		if (end < 0) {
 			if (this.#text.length > 1_000_000) this.#restart('Metrics are not readable');
 			return;

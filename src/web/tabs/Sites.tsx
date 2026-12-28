@@ -1,12 +1,12 @@
 import { Download, ExternalLink, FolderOpen, Lock, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { Run, ServerView, Site, SiteFile, Tunnel, WebInstall, WebServer } from '../../shared/api.ts';
 import { api, attempt, type Loaded, useLoad } from '../lib/api.ts';
 import { Link, navigate, notOurs, useLocation } from '../lib/router.tsx';
 import { isUp, ServerSelect, useFirstServer } from '../pages/Repos.tsx';
 import { confirm, DialogForm, Field, showDialog, toast } from '../ui/dialogs.tsx';
 import { RunView } from '../ui/RunView.tsx';
-import { getState, useStore } from '../lib/store.ts';
+import { getState, sameButReadings, useStore } from '../lib/store.ts';
 import { Empty, Loader, Section, StateLine, Tabs, Tag } from '../ui/ui.tsx';
 
 /** Where a browser finds a name from a config. Null for patterns and names that only make sense on the server. */
@@ -107,7 +107,8 @@ export function SitesPage() {
 		</div>
 	);
 }
-function OnServer({ server: s, found }: { server: ServerView; found: (any: boolean) => void }) {
+// `found` does the same for a server on every render, so only the server counts
+const OnServer = memo(function OnServer({ server: s, found }: { server: ServerView; found: (any: boolean) => void }) {
 	const up = isUp(s);
 	const load = useLoad<WebServer[]>(up ? `/servers/${s.id}/sites` : null);
 	const any = !up || load.data === undefined || load.data.length > 0;
@@ -127,7 +128,7 @@ function OnServer({ server: s, found }: { server: ServerView; found: (any: boole
 			)}
 		</Section>
 	);
-}
+}, (a, b) => sameButReadings(a.server, b.server));
 
 const Installing = ({ run, finished }: { run: string; finished: () => void }) => (
 	<Section title="Install" className="enter">

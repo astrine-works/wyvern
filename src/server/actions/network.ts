@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server, type Socket } from 'node:net';
 import tls from 'node:tls';
 import type { CertStatus, Listener, Tunnel } from '../../shared/api.ts';
+import { each } from '../../shared/each.ts';
 import { ApiError, message } from '../errors.ts';
 import { listenersCmd, parseListeners } from '../parse/network.ts';
 import type { Engine } from '../ssh/engine.ts';
@@ -87,6 +88,7 @@ const HOURS_12 = 12 * 3_600_000;
 /** Watches TLS certificates by connecting through each server, so private services work too. */
 export class Certs {
 	readonly #status = new Map<string, CertStatus>();
+	readonly #checking = new Set<string>();
 	readonly #engine: Engine;
 	readonly #store: Store;
 	readonly #changed: (serverId: number) => void;
@@ -120,9 +122,19 @@ export class Certs {
 	/** Called every minute; checks what is due on servers that are up. */
 	async tick() {
 		const due = this.#store.servers().flatMap((s) =>
-			this.#engine.get(s.id).up ? this.of(s.id).filter((c) => Date.now() - c.checked > (c.error ? 600_000 : HOURS_12)).map((c) => [s.id, c.target] as const) : [],
+			this.#engine.get(s.id).up
+				? this.of(s.id)
+						.filter((c) => Date.now() - c.checked > (c.error ? 600_000 : HOURS_12) && !this.#checking.has(`${s.id} ${c.target}`))
+						.map((c) => [s.id, c.target] as const)
+				: [],
 		);
-		for (const [id, target] of due) await this.check(id, target).catch(() => {});
+		// a round with many silent names outlasts the minute: the next one must leave these alone
+		for (const [id, target] of due) this.#checking.add(`${id} ${target}`);
+		await each(due, 5, ([id, target]) =>
+			this.check(id, target)
+				.catch(() => {})
+				.finally(() => this.#checking.delete(`${id} ${target}`)),
+		);
 	}
 }
 

@@ -1,28 +1,32 @@
 import { Bell, FolderGit2, Globe, LayoutList, LogOut, ScrollText, Search, Server, Settings, SquareTerminal, UserRound } from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, Suspense, useEffect } from 'react';
 import type { AuditEntry } from '../shared/api.ts';
 import { api, attempt } from './lib/api.ts';
+import { later } from './lib/later.ts';
 import { Link, navigate, useLocation } from './lib/router.tsx';
 import { setActivity, signedOut, useStore } from './lib/store.ts';
 import { liveSessions } from './lib/terminals.ts';
-import { AddServer } from './pages/AddServer.tsx';
-import { ConnectAll } from './pages/ConnectAll.tsx';
-import { AlertsPage } from './pages/Alerts.tsx';
-import { AuditPage } from './pages/Audit.tsx';
 import { Login, Setup } from './pages/Auth.tsx';
 import { Fleet } from './pages/Fleet.tsx';
-import { GitHubRepoPage } from './pages/GitHub.tsx';
-import { RepoPage } from './pages/Repo.tsx';
-import { ReposPage } from './pages/Repos.tsx';
-import { RunPage } from './pages/Run.tsx';
-import { ServerPage } from './pages/Server.tsx';
-import { Servers } from './pages/Servers.tsx';
-import { SettingsPage } from './pages/Settings.tsx';
-import { SitesPage } from './tabs/Sites.tsx';
 import { AlertsMenu } from './ui/AlertsMenu.tsx';
 import { confirm, Overlays } from './ui/dialogs.tsx';
 import { openPalette, usePaletteKey } from './ui/Palette.tsx';
 import { Boundary, Empty, Spinner } from './ui/ui.tsx';
+
+// the fleet is where everyone starts; the rest is fetched once that is on screen
+const AddServer = later(() => import('./pages/AddServer.tsx').then((m) => m.AddServer));
+const ConnectAll = later(() => import('./pages/ConnectAll.tsx').then((m) => m.ConnectAll));
+const AlertsPage = later(() => import('./pages/Alerts.tsx').then((m) => m.AlertsPage));
+const AuditPage = later(() => import('./pages/Audit.tsx').then((m) => m.AuditPage));
+const GitHubRepoPage = later(() => import('./pages/GitHub.tsx').then((m) => m.GitHubRepoPage));
+const RepoPage = later(() => import('./pages/Repo.tsx').then((m) => m.RepoPage));
+const ReposPage = later(() => import('./pages/Repos.tsx').then((m) => m.ReposPage));
+const RunPage = later(() => import('./pages/Run.tsx').then((m) => m.RunPage));
+const ServerPage = later(() => import('./pages/Server.tsx').then((m) => m.ServerPage));
+const Servers = later(() => import('./pages/Servers.tsx').then((m) => m.Servers));
+const SettingsPage = later(() => import('./pages/Settings.tsx').then((m) => m.SettingsPage));
+const SitesPage = later(() => import('./tabs/Sites.tsx').then((m) => m.SitesPage));
+const pages = [ServerPage, Servers, AddServer, ConnectAll, SitesPage, ReposPage, RepoPage, GitHubRepoPage, RunPage, AlertsPage, AuditPage, SettingsPage];
 
 addEventListener('beforeunload', (e) => {
 	if (liveSessions()) e.preventDefault();
@@ -63,6 +67,11 @@ function Shell() {
 	}, [pathname]);
 	useEffect(() => {
 		void api.get<AuditEntry[]>('/audit').then((a) => setActivity(a.slice(0, 20)), () => {});
+	}, []);
+	useEffect(() => {
+		// a failure shows when the page is opened
+		const idle = setTimeout(() => pages.forEach((p) => void p.preload().catch(() => {})), 1000);
+		return () => clearTimeout(idle);
 	}, []);
 	const logout = async () => {
 		const open = liveSessions();
@@ -117,7 +126,9 @@ function Shell() {
 			<main className="min-h-0 overflow-auto">
 				<Boundary key={screen}>
 					<div className="enter h-full">
-						<Page path={pathname} />
+						<Suspense fallback={<Spinner />}>
+							<Page path={pathname} />
+						</Suspense>
 					</div>
 				</Boundary>
 			</main>

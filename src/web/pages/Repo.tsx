@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ExternalLink, KeyRound, Plus, RefreshCw, Rocket, Trash2 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, memo, useState } from 'react';
 import type { GitBranch, GitHubStatus, RepoChanges, RepoDetail, RepoStatus, Run, ServerView } from '../../shared/api.ts';
 import { api, attempt, useLoad } from '../lib/api.ts';
 import { ago, plural } from '../lib/format.ts';
@@ -275,7 +275,7 @@ function Changes({ at, act, busy, canPush }: { at: string; act: Act; busy: boole
 }
 
 const tone = (line: string) => (/^(diff |index |--- |\+\+\+ )/.test(line) ? 'text-muted' : line.startsWith('+') ? 'bg-ok/8 text-ok' : line.startsWith('-') ? 'bg-crit/8 text-crit' : line.startsWith('@@') ? 'text-accent' : '');
-const Diff = ({ text }: { text: string }) => (
+const Diff = memo(({ text }: { text: string }) => (
 	<pre className="max-h-[70vh] overflow-auto py-2 font-mono text-xs leading-[18px]">
 		{text.split('\n').map((line, i) => (
 			<span key={i} className={`block min-w-fit px-3 ${tone(line)}`}>
@@ -283,7 +283,7 @@ const Diff = ({ text }: { text: string }) => (
 			</span>
 		))}
 	</pre>
-);
+));
 
 function Branches({ branches, act, busy }: { branches: GitBranch[]; act: Act; busy: boolean }) {
 	const create = async () => {

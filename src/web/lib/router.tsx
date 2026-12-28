@@ -15,15 +15,12 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
  */
 export const notOurs = (host: string) => (host !== location.hostname ? host : host === '127.0.0.1' ? 'localhost' : '127.0.0.1');
 
+const subscribe = (l: () => void) => {
+	listeners.add(l);
+	return () => listeners.delete(l);
+};
 export function useLocation(): URL {
-	const href = useSyncExternalStore(
-		(l) => {
-			listeners.add(l);
-			return () => listeners.delete(l);
-		},
-		() => location.href,
-	);
-	return new URL(href);
+	return new URL(useSyncExternalStore(subscribe, () => location.href));
 }
 
 export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {

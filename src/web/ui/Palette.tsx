@@ -3,7 +3,7 @@ import type { ServerView, Snippet } from '../../shared/api.ts';
 import { api } from '../lib/api.ts';
 import { navigate } from '../lib/router.tsx';
 import { getState } from '../lib/store.ts';
-import { powerAction, tabsFor } from '../pages/Server.tsx';
+import { powerAction, tabsFor } from '../lib/serverActions.ts';
 import { showDialog } from './dialogs.tsx';
 import { StateIcon } from './ui.tsx';
 

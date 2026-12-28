@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import type { Alert, ConnState, ServerView } from '../../shared/api.ts';
-import { describeAudit } from './Audit.tsx';
+import { describeAudit } from '../lib/audit.ts';
 import { ago, duration, plural, rate } from '../lib/format.ts';
 import { Link } from '../lib/router.tsx';
 import { matchesServer, setViewed, useStore } from '../lib/store.ts';

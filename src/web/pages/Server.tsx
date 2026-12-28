@@ -1,10 +1,11 @@
 import { KeyRound, Lock, Pencil, Power, RotateCw, Trash2, Unplug } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useEffect } from 'react';
+import { lazy, memo, type ReactNode, Suspense, useEffect } from 'react';
 import type { ServerView } from '../../shared/api.ts';
 import { api, attempt } from '../lib/api.ts';
 import { duration } from '../lib/format.ts';
 import { Link, navigate } from '../lib/router.tsx';
-import { setViewed, useServer, useStore } from '../lib/store.ts';
+import { powerAction, type Tab, tabsFor } from '../lib/serverActions.ts';
+import { sameButReadings, setViewed, useServer, useStore } from '../lib/store.ts';
 import { Containers } from '../tabs/Containers.tsx';
 import { Files } from '../tabs/Files.tsx';
 import { Logs } from '../tabs/Logs.tsx';
@@ -20,38 +21,6 @@ import { Connect } from './Connect.tsx';
 import { editServer, removeServer } from './Servers.tsx';
 
 const TerminalTab = lazy(() => import('../tabs/Terminal.tsx'));
-
-type Tab = 'overview' | 'terminal' | 'files' | 'sites' | 'services' | 'processes' | 'containers' | 'logs' | 'network' | 'system';
-
-/** Only what this server supports. */
-export function tabsFor(s: ServerView): [Tab, string][] {
-	if (!s.caps) return [['overview', 'Overview']];
-	const tabs: [Tab, string, boolean][] = [
-		['overview', 'Overview', true],
-		['terminal', 'Terminal', true],
-		['files', 'Files', true],
-		['sites', 'Sites', true],
-		['services', 'Services', s.caps.init === 'systemd'],
-		['processes', 'Processes', true],
-		['containers', 'Containers', s.caps.docker !== null],
-		['logs', 'Logs', true],
-		['network', 'Network', true],
-		['system', 'System', true],
-	];
-	return tabs.flatMap(([t, label, on]) => (on ? [[t, label]] : []));
-}
-
-export async function powerAction(s: ServerView, action: 'reboot' | 'poweroff') {
-	const reboot = action === 'reboot';
-	const sure = await confirm({
-		title: `${reboot ? 'Reboot' : 'Shut down'} ${s.name}?`,
-		body: reboot ? 'Everything on it stops until it is back.' : 'Wyvern cannot turn it on again. You need physical access or the console of your provider.',
-		action: reboot ? 'Reboot' : 'Shut down',
-		danger: true,
-		type: s.name,
-	});
-	if (sure) await attempt(() => api.post(`/servers/${s.id}/power`, { action, confirm: s.name }), `${s.name} is ${reboot ? 'rebooting' : 'shutting down'}`);
-}
 
 export function ServerPage({ id, tab }: { id: number; tab: string }) {
 	const s = useServer(id);
@@ -143,7 +112,10 @@ export function ServerPage({ id, tab }: { id: number; tab: string }) {
 	);
 }
 
-function Content({ server, tab, up }: { server: ServerView; tab: Tab; up: boolean }): ReactNode {
+// readings arrive every few seconds, and only the overview shows them; long lists must not be drawn again for each
+const Content = memo(TabContent, (a, b) => a.tab === b.tab && a.up === b.up && (a.tab === 'overview' ? a.server === b.server : sameButReadings(a.server, b.server)));
+
+function TabContent({ server, tab, up }: { server: ServerView; tab: Tab; up: boolean }): ReactNode {
 	if (tab === 'overview') return <Overview server={server} />;
 	if (tab === 'terminal') {
 		// kept while offline: its scrollback is still worth reading

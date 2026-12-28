@@ -1,5 +1,4 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { renderSVG } from 'uqr';
 import { api } from '../lib/api.ts';
 import { navigate, useLocation } from '../lib/router.tsx';
 import { refreshAuth, useStore } from '../lib/store.ts';
@@ -83,9 +82,18 @@ export function Setup() {
 	const token = useLocation().hash.slice(1);
 	const skipCode = useStore((s) => s.auth?.skipCode);
 	const [secret, setSecret] = useState('');
+	const [qr, setQr] = useState('');
 	const [problem, setProblem] = useState('');
 	useEffect(() => {
-		if (token) api.post<{ secret: string }>('/setup/begin', { token }).then((r) => setSecret(r.secret), (e: Error) => setProblem(e.message));
+		if (!token) return;
+		// only this page draws a QR code, so nobody else has to download the code for it
+		Promise.all([api.post<{ secret: string }>('/setup/begin', { token }), import('uqr')]).then(
+			([r, { renderSVG }]) => {
+				setQr(renderSVG(`otpauth://totp/Wyvern:${location.hostname}?secret=${r.secret}&issuer=Wyvern`, { border: 2 }));
+				setSecret(r.secret);
+			},
+			(e: Error) => setProblem(e.message),
+		);
 	}, [token]);
 	const { onSubmit, busy, message } = useSubmit((d) => {
 		if (d.password !== d.repeat) throw new Error('The two passwords differ.');
@@ -99,7 +107,6 @@ export function Setup() {
 		);
 	}
 	if (!secret) return null;
-	const uri = `otpauth://totp/Wyvern:${location.hostname}?secret=${secret}&issuer=Wyvern`;
 	return (
 		<Card title="Set up Wyvern">
 			<form onSubmit={onSubmit} className="flex flex-col gap-3">
@@ -114,7 +121,7 @@ export function Setup() {
 				</Field>
 				{!skipCode && (
 					<div className="mt-1 flex gap-3">
-						<img src={`data:image/svg+xml,${encodeURIComponent(renderSVG(uri, { border: 2 }))}`} alt="QR code for an authenticator app" width={132} height={132} className="rounded-lg" />
+						<img src={`data:image/svg+xml,${encodeURIComponent(qr)}`} alt="QR code for an authenticator app" width={132} height={132} className="rounded-lg" />
 						<div className="min-w-0 text-muted">
 							Scan this with an authenticator app, or type in the key:
 							<code data-testid="secret" className="mt-1 block font-mono text-xs break-all text-fg">

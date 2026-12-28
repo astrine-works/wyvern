@@ -1,5 +1,5 @@
 import { Download, File, FilePlus, Folder, FolderPlus, FolderSymlink, FileSymlink, Pencil, RotateCw, ShieldCheck, Trash2, Upload } from 'lucide-react';
-import { type DragEvent, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { type DragEvent, lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { FileEntry, Listing, ServerView } from '../../shared/api.ts';
 import { api, attempt, Failure, recover, useLoad } from '../lib/api.ts';
 import { bytes, join, parent, permissions, plural, shortDate } from '../lib/format.ts';
@@ -8,6 +8,8 @@ import { confirm, DialogForm, Field, prompt, showDialog, toast } from '../ui/dia
 import { Empty, Loader, rowKeys, Spinner } from '../ui/ui.tsx';
 
 const Editor = lazy(() => import('./Editor.tsx'));
+/** A folder can hold thousands of files. This many rows are drawn at once, more when the end comes into view. */
+const STEP = 300;
 
 const isDir = (e: FileEntry) => (e.target ?? e.kind) === 'dir';
 const checkName = (name: string) => {
@@ -133,6 +135,10 @@ function Browser({ server: s, path, sudo, to }: { server: ServerView; path: stri
 		void upload([...e.dataTransfer.files]);
 	};
 
+	// through a ref, so that the table is not drawn again for upload progress
+	const actions = useRef<Actions>(null!);
+	actions.current = { edit, remove };
+
 	const crumbs = path === '/' ? [] : path.slice(1).split('/');
 	return (
 		<div
@@ -209,95 +215,7 @@ function Browser({ server: s, path, sudo, to }: { server: ServerView; path: stri
 				<Loader load={load} serverId={s.id}>
 					{(dir) => (
 						<>
-							<table className="grid-table" onKeyDown={rowKeys}>
-								<thead>
-									<tr>
-										<th>
-											<input
-												type="checkbox"
-												aria-label="Select all"
-												checked={chosen.size > 0 && chosen.size === dir.entries.length}
-												onChange={(e) => setChosen(new Set(e.target.checked ? dir.entries.map((x) => x.name) : []))}
-											/>
-										</th>
-										<th className="wide">Name</th>
-										<th className="num">Size</th>
-										<th className="max-md:hidden">Modified</th>
-										<th className="max-lg:hidden">Owner</th>
-										<th className="max-lg:hidden">Mode</th>
-										<th>
-											<span className="sr-only">Actions</span>
-										</th>
-									</tr>
-								</thead>
-								<tbody>
-									{path !== '/' && (
-										<tr>
-											<td />
-											<td className="wide" colSpan={6}>
-												<Link data-row href={to(parent(path))} className="flex items-center gap-2 text-muted hover:text-accent">
-													<Folder size={14} /> ..
-												</Link>
-											</td>
-										</tr>
-									)}
-									{dir.entries.map((e) => {
-										const full = join(path, e.name);
-										const Icon = e.kind === 'link' ? (isDir(e) ? FolderSymlink : FileSymlink) : isDir(e) ? Folder : File;
-										const opens = isDir(e) || (e.target ?? e.kind) === 'file';
-										const label = (
-											<>
-												<Icon size={14} className={`shrink-0 ${isDir(e) ? 'text-accent' : 'text-muted'}`} />
-												<span className="truncate">{e.name}</span>
-											</>
-										);
-										return (
-											<tr key={e.name}>
-												<td>
-													<input
-														type="checkbox"
-														aria-label={`Select ${e.name}`}
-														checked={chosen.has(e.name)}
-														onChange={() => {
-															const next = new Set(chosen);
-															if (!next.delete(e.name)) next.add(e.name);
-															setChosen(next);
-														}}
-													/>
-												</td>
-												<td className="wide">
-													{opens ? (
-														<Link data-row href={isDir(e) ? to(full) : to(path, { edit: full })} className="flex items-center gap-2 hover:text-accent">
-															{label}
-														</Link>
-													) : (
-														<span className="flex items-center gap-2 text-muted">{label}</span>
-													)}
-												</td>
-												<td className="num text-muted">{isDir(e) ? '' : bytes(e.size)}</td>
-												<td className="text-muted max-md:hidden">{shortDate(e.mtime)}</td>
-												<td className="text-muted max-lg:hidden">{e.owner === e.group ? e.owner : `${e.owner}:${e.group}`}</td>
-												<td className="font-mono text-xs text-muted max-lg:hidden">{permissions(e.mode)}</td>
-												<td>
-													<span className="flex justify-end">
-														{opens && (
-															<button type="button" className="btn btn-ghost btn-icon" aria-label={`Download ${e.name}`} title={isDir(e) ? 'Download as .tar.gz' : 'Download'} onClick={() => download(`${root}/download?path=${encodeURIComponent(full)}${flags}`, root)}>
-																<Download size={13} />
-															</button>
-														)}
-														<button type="button" className="btn btn-ghost btn-icon" aria-label={`Rename or change mode of ${e.name}`} title="Rename or change mode" onClick={() => edit(e)}>
-															<Pencil size={13} />
-														</button>
-														<button type="button" className="btn btn-ghost btn-icon" aria-label={`Delete ${e.name}`} title="Delete" onClick={() => remove([e.name])}>
-															<Trash2 size={13} />
-														</button>
-													</span>
-												</td>
-											</tr>
-										);
-									})}
-								</tbody>
-							</table>
+							<Entries dir={dir} path={path} root={root} flags={flags} to={to} chosen={chosen} setChosen={setChosen} actions={actions} />
 							{!dir.entries.length && <Empty>This folder is empty. Drop files here to upload them.</Empty>}
 							{dir.truncated && <p className="border-t border-line px-3 py-2 text-muted">Only the first 5000 entries are shown.</p>}
 						</>
@@ -307,6 +225,133 @@ function Browser({ server: s, path, sudo, to }: { server: ServerView; path: stri
 		</div>
 	);
 }
+
+interface Actions {
+	edit: (e: FileEntry) => void;
+	remove: (names: string[]) => void;
+}
+
+const Entries = memo(function Entries({
+	dir,
+	path,
+	root,
+	flags,
+	to,
+	chosen,
+	setChosen,
+	actions,
+}: {
+	dir: Listing;
+	path: string;
+	root: string;
+	flags: string;
+	to: (p: string, extra?: Record<string, string>) => string;
+	chosen: ReadonlySet<string>;
+	setChosen: (next: ReadonlySet<string>) => void;
+	actions: { readonly current: Actions };
+}) {
+	const [count, setCount] = useState(STEP);
+	// observed anew after each step, so it grows again if the end is still in view
+	const end = useCallback(
+		(el: HTMLTableRowElement) => {
+			const seen = new IntersectionObserver((found) => found.some((x) => x.isIntersecting) && setCount(count + STEP));
+			seen.observe(el);
+			return () => seen.disconnect();
+		},
+		[count],
+	);
+	return (
+		<table className="grid-table" onKeyDown={rowKeys}>
+			<thead>
+				<tr>
+					<th>
+						<input type="checkbox" aria-label="Select all" checked={chosen.size > 0 && chosen.size === dir.entries.length} onChange={(e) => setChosen(new Set(e.target.checked ? dir.entries.map((x) => x.name) : []))} />
+					</th>
+					<th className="wide">Name</th>
+					<th className="num">Size</th>
+					<th className="max-md:hidden">Modified</th>
+					<th className="max-lg:hidden">Owner</th>
+					<th className="max-lg:hidden">Mode</th>
+					<th>
+						<span className="sr-only">Actions</span>
+					</th>
+				</tr>
+			</thead>
+			<tbody>
+				{path !== '/' && (
+					<tr>
+						<td />
+						<td className="wide" colSpan={6}>
+							<Link data-row href={to(parent(path))} className="flex items-center gap-2 text-muted hover:text-accent">
+								<Folder size={14} /> ..
+							</Link>
+						</td>
+					</tr>
+				)}
+				{dir.entries.slice(0, count).map((e) => {
+					const full = join(path, e.name);
+					const Icon = e.kind === 'link' ? (isDir(e) ? FolderSymlink : FileSymlink) : isDir(e) ? Folder : File;
+					const opens = isDir(e) || (e.target ?? e.kind) === 'file';
+					const label = (
+						<>
+							<Icon size={14} className={`shrink-0 ${isDir(e) ? 'text-accent' : 'text-muted'}`} />
+							<span className="truncate">{e.name}</span>
+						</>
+					);
+					return (
+						<tr key={e.name}>
+							<td>
+								<input
+									type="checkbox"
+									aria-label={`Select ${e.name}`}
+									checked={chosen.has(e.name)}
+									onChange={() => {
+										const next = new Set(chosen);
+										if (!next.delete(e.name)) next.add(e.name);
+										setChosen(next);
+									}}
+								/>
+							</td>
+							<td className="wide">
+								{opens ? (
+									<Link data-row href={isDir(e) ? to(full) : to(path, { edit: full })} className="flex items-center gap-2 hover:text-accent">
+										{label}
+									</Link>
+								) : (
+									<span className="flex items-center gap-2 text-muted">{label}</span>
+								)}
+							</td>
+							<td className="num text-muted">{isDir(e) ? '' : bytes(e.size)}</td>
+							<td className="text-muted max-md:hidden">{shortDate(e.mtime)}</td>
+							<td className="text-muted max-lg:hidden">{e.owner === e.group ? e.owner : `${e.owner}:${e.group}`}</td>
+							<td className="font-mono text-xs text-muted max-lg:hidden">{permissions(e.mode)}</td>
+							<td>
+								<span className="flex justify-end">
+									{opens && (
+										<button type="button" className="btn btn-ghost btn-icon" aria-label={`Download ${e.name}`} title={isDir(e) ? 'Download as .tar.gz' : 'Download'} onClick={() => download(`${root}/download?path=${encodeURIComponent(full)}${flags}`, root)}>
+											<Download size={13} />
+										</button>
+									)}
+									<button type="button" className="btn btn-ghost btn-icon" aria-label={`Rename or change mode of ${e.name}`} title="Rename or change mode" onClick={() => actions.current.edit(e)}>
+										<Pencil size={13} />
+									</button>
+									<button type="button" className="btn btn-ghost btn-icon" aria-label={`Delete ${e.name}`} title="Delete" onClick={() => actions.current.remove([e.name])}>
+										<Trash2 size={13} />
+									</button>
+								</span>
+							</td>
+						</tr>
+					);
+				})}
+				{dir.entries.length > count && (
+					<tr ref={end}>
+						<td colSpan={7} />
+					</tr>
+				)}
+			</tbody>
+		</table>
+	);
+});
 
 /** fetch cannot report upload progress. */
 function put(url: string, file: File, progress: (done: number) => void): Promise<Failure | null> {

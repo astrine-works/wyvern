@@ -30,16 +30,21 @@ const setSoon = (servers: ServerView[]) => {
 };
 
 export const getState = () => state;
+/** Kept outside of the hook, or React would subscribe again on every render. */
+const subscribe = (l: () => void) => {
+	listeners.add(l);
+	return () => listeners.delete(l);
+};
 export function useStore<T>(select: (s: State) => T): T {
-	return useSyncExternalStore(
-		(l) => {
-			listeners.add(l);
-			return () => listeners.delete(l);
-		},
-		() => select(state),
-	);
+	return useSyncExternalStore(subscribe, () => select(state));
 }
 export const useServer = (id: number) => useStore((s) => s.servers.find((x) => x.id === id));
+
+/** For `memo`: nothing but the live readings differs, which most views do not show. */
+export function sameButReadings(a: ServerView, b: ServerView): boolean {
+	const keys = Object.keys(a) as (keyof ServerView)[];
+	return keys.length === Object.keys(b).length && keys.every((k) => k === 'sample' || k === 'spark' || a[k] === b[k]);
+}
 
 const names = new Intl.Collator(undefined, { numeric: true });
 const byName = (a: ServerView, b: ServerView) => names.compare(a.name, b.name);

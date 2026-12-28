@@ -44,14 +44,16 @@ export class Panel {
 		this.engine = new Engine(this.store);
 		this.history = new History(this.#db, this.engine);
 		this.tunnels = new Tunnels(this.engine, () => emit({ type: 'tunnels', tunnels: this.tunnels.list() }));
-		this.certs = new Certs(this.engine, this.store, (id) => emit({ type: 'server', server: this.view(id) }));
+		// a view is not free to build, and with no browser open nobody would read it
+		const changed = (id: number) => this.#listeners.size && emit({ type: 'server', server: this.view(id) });
+		this.certs = new Certs(this.engine, this.store, changed);
 		this.runs = new Runs(this.engine, emit);
 		this.audit = new Audit(this.#db, (entry) => emit({ type: 'audit', entry }));
 		this.alerts = new Alerts({ db: this.#db, settings: this.settings, vault, engine: this.engine, store: this.store, certs: this.certs }, (alerts) =>
 			emit({ type: 'alerts', alerts }),
 		);
 		this.github = new GitHub(this.settings, vault, options.github);
-		this.engine.on('changed', (h) => emit({ type: 'server', server: this.view(h.id) }));
+		this.engine.on('changed', (h) => changed(h.id));
 		this.engine.on('sample', (h, sample) => emit({ type: 'sample', id: h.id, sample }));
 		this.engine.on('removed', (id) => emit({ type: 'server-removed', id }));
 	}

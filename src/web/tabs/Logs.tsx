@@ -9,6 +9,7 @@ import { Empty, Problem, Spinner, Swap, Tabs } from '../ui/ui.tsx';
 
 const KEEP = 5_000;
 const SHOW = 2_000;
+const LONGEST = 65_536;
 interface Line {
 	id: number;
 	text: string;
@@ -97,10 +98,15 @@ function Stream({ server: s, query }: { server: ServerView; query: string }) {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const flush = () => {
 			timer = undefined;
+			if (document.hidden) return; // the queue holds as much as is ever kept, so nothing is lost
 			const add = queue;
 			queue = [];
 			setLines((old) => [...(old ?? []), ...add].slice(-KEEP));
 		};
+		const shown = () => {
+			if (!document.hidden && queue.length) timer ??= setTimeout(flush);
+		};
+		document.addEventListener('visibilitychange', shown);
 		ws.onmessage = (e) => {
 			if (typeof e.data === 'string') {
 				const m = JSON.parse(e.data) as StreamStatus;
@@ -111,6 +117,11 @@ function Stream({ server: s, query }: { server: ServerView; query: string }) {
 			}
 			const parts = (rest + decoder.decode(e.data as ArrayBuffer, { stream: true })).split('\n');
 			rest = parts.pop()!;
+			// without this, a file with no line breaks would grow and be split again with every message
+			if (rest.length > LONGEST) {
+				parts.push(rest);
+				rest = '';
+			}
 			for (const text of parts) queue.push({ id: id++, text: text.replace(ansi, '').replace(/\r$/, '') });
 			if (queue.length > KEEP) queue = queue.slice(-KEEP);
 			timer ??= setTimeout(flush, 150);
@@ -118,6 +129,7 @@ function Stream({ server: s, query }: { server: ServerView; query: string }) {
 		ws.onclose = () => setEnded(true);
 		return () => {
 			clearTimeout(timer);
+			document.removeEventListener('visibilitychange', shown);
 			ws.onclose = null;
 			ws.close();
 		};

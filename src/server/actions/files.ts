@@ -121,7 +121,8 @@ function listSftp(h: Host, path: string): Promise<Listing> {
 }
 
 async function listAsRoot(h: Host, path: string): Promise<Listing> {
-	// one record per entry: metadata, newline, name, NUL. Names may contain anything but NUL.
+	// First a record per entry: link target, space, name, NUL. Names may contain anything but NUL.
+	// After an empty record, one stat for all of them, since starting one per file takes seconds.
 	const cmd = sh`${cd(path, false)}
 printf '%s\0' "$(pwd -P)"
 n=0
@@ -131,18 +132,31 @@ for f in * .*; do
 	n=$((n + 1)); if [ $n -gt ${MAX_ENTRIES + 1} ]; then break; fi
 	t=-
 	if [ -L "$f" ]; then if [ -d "$f" ]; then t=dir; elif [ -e "$f" ]; then t=file; fi; fi
-	printf '%s %s\n%s\0' "$t" "$(stat -c '%f %s %Y %U %G' -- "$f")" "$f"
-done`;
+	printf '%s %s\0' "$t" "$f"
+done
+printf '\0'
+printf './%s\0' * .* | xargs -0 stat -c '%f %s %Y %U %G %n' -- 2>/dev/null | head -n ${2 * MAX_ENTRIES + 10}`;
 	const r = check(await h.run(cmd, { sudo: true, timeout: 60_000 }), path);
 	const [real = path, ...rest] = r.out.split('\0');
-	const entries = rest.flatMap((rec): FileEntry[] => {
-		const nl = rec.indexOf('\n');
-		const [target, mode, size, mtime, owner, group] = rec.slice(0, nl).split(' ');
-		if (nl < 0 || !group) return [];
+	const end = rest.indexOf('');
+	const stats = rest.slice(end + 1).join('\0');
+	let at = 0;
+	const entries = rest.slice(0, Math.max(0, end)).flatMap((rec): FileEntry[] => {
+		const space = rec.indexOf(' ');
+		const target = rec.slice(0, space);
+		const name = rec.slice(space + 1);
+		// No name has a slash, so "./" only starts a line of stat. Both went through the folder in the
+		// same order, so the search goes on from the last hit. A file that just vanished is left out.
+		const tail = ` ./${name}\n`;
+		const i = stats.indexOf(tail, at);
+		if (i < 0) return [];
+		const [mode, size, mtime, owner, group] = stats.slice(stats.lastIndexOf('\n', i) + 1, i).split(' ');
+		if (!group) return [];
+		at = i + tail.length;
 		const m = Number.parseInt(mode!, 16);
 		return [
 			{
-				name: rec.slice(nl + 1),
+				name,
 				kind: kindOf(m),
 				target: target === '-' ? null : (target as 'file' | 'dir'),
 				size: Number(size),

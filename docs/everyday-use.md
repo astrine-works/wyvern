@@ -56,6 +56,9 @@ The **Files** tab works like any file manager.
 
 If someone else changed the file while you had it open, Wyvern tells you before it overwrites anything.
 
+A folder with more than 300 entries shows more of them as you scroll, so your browser's search only finds those that
+are already shown.
+
 For files that belong to root, such as those in `/etc`, turn on **As root** first. The file keeps its
 owner and permissions.
 

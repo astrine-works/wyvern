@@ -1,10 +1,10 @@
 import { ArrowDown, ArrowUp, FolderSearch, GitBranch, Plus, TriangleAlert } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { memo, type ReactNode, useState } from 'react';
 import type { FoundRepo, Repo, RepoStatus, RepoView, Run, ServerView } from '../../shared/api.ts';
 import { api, attempt, useLoad } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { Link, navigate, useLocation } from '../lib/router.tsx';
-import { useStore } from '../lib/store.ts';
+import { sameButReadings, useStore } from '../lib/store.ts';
 import { askSudo, DialogForm, Field, showDialog } from '../ui/dialogs.tsx';
 import { Select } from '../ui/inputs.tsx';
 import { RunView } from '../ui/RunView.tsx';
@@ -90,7 +90,7 @@ function OnServers() {
 	);
 }
 
-function ServerRepos({ server: s }: { server: ServerView }) {
+const ServerRepos = memo(function ServerRepos({ server: s }: { server: ServerView }) {
 	const load = useLoad<RepoView[]>(isUp(s) ? `/servers/${s.id}/repos` : null, 30_000);
 	return (
 		<Section title={<Link href={`/servers/${s.id}`} className="hover:text-accent">{s.name}</Link>}>
@@ -105,7 +105,7 @@ function ServerRepos({ server: s }: { server: ServerView }) {
 			)}
 		</Section>
 	);
-}
+}, (a, b) => sameButReadings(a.server, b.server));
 
 export function RepoTable({ repos, reload }: { repos: RepoView[]; reload: () => void }) {
 	const [busy, setBusy] = useState<string | null>(null);

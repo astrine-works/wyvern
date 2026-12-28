@@ -22,6 +22,7 @@ import * as input from '../input.ts';
 import { Input } from '../input.ts';
 import type { Panel } from '../panel.ts';
 import { cleanRemote } from '../parse/git.ts';
+import { compress, encodingFor } from './compress.ts';
 import { fingerprint, type Host } from '../ssh/host.ts';
 import { Cmd, runInput, sh } from '../ssh/sh.ts';
 import { configKey, knownHost, readSshConfig } from '../sshconfig.ts';
@@ -68,6 +69,19 @@ export function createApp(panel: Panel, sockets: Sockets) {
 			},
 		});
 	const [strangers, owner] = [limit(16 * 1024), limit(8 * 1024 * 1024)];
+	// lists of processes, services and history points shrink to a fraction
+	api.use(async (c, next) => {
+		await next();
+		if (!c.res.headers.get('content-type')?.startsWith('application/json')) return;
+		const encoding = encodingFor(c.req.header('accept-encoding'));
+		if (!encoding) return;
+		const plain = await c.res.arrayBuffer();
+		const worth = plain.byteLength >= 1024;
+		c.res = new Response(worth ? await compress(plain, encoding) : plain, c.res);
+		if (!worth) return;
+		c.res.headers.set('content-encoding', encoding);
+		c.res.headers.set('vary', 'accept-encoding');
+	});
 	api.use(async (c, next) => {
 		sameOrigin(c.env.incoming);
 		c.header('cache-control', 'no-store');

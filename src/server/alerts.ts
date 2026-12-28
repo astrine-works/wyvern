@@ -26,9 +26,14 @@ export class Alerts {
 	readonly #store: Store;
 	readonly #certs: Certs;
 	readonly #changed: (alerts: Alert[]) => void;
+	// both are read every few seconds
+	readonly #readRules;
+	readonly #readDismissed;
 
 	constructor(d: { db: Db; settings: Settings; vault: Vault; engine: Engine; store: Store; certs: Certs }, changed: (alerts: Alert[]) => void) {
 		this.#db = d.db;
+		this.#readRules = d.db.prepare('SELECT * FROM alert_rules ORDER BY id');
+		this.#readDismissed = d.db.prepare('SELECT key, severity FROM dismissed_alerts');
 		this.#settings = d.settings;
 		this.#vault = d.vault;
 		this.#engine = d.engine;
@@ -42,7 +47,7 @@ export class Alerts {
 	}
 
 	rules(): AlertRule[] {
-		return (this.#db.prepare('SELECT * FROM alert_rules ORDER BY id').all() as unknown as (Omit<AlertRule, 'enabled'> & { enabled: number })[]).map((r) => ({
+		return (this.#readRules.all() as unknown as (Omit<AlertRule, 'enabled'> & { enabled: number })[]).map((r) => ({
 			...r,
 			enabled: r.enabled === 1,
 		}));
@@ -59,7 +64,7 @@ export class Alerts {
 	}
 
 	#dismissed(): Map<string, Alert['severity']> {
-		const rows = this.#db.prepare('SELECT key, severity FROM dismissed_alerts').all() as { key: string; severity: Alert['severity'] }[];
+		const rows = this.#readDismissed.all() as { key: string; severity: Alert['severity'] }[];
 		return new Map(rows.map((r) => [r.key, r.severity]));
 	}
 	/** Hides active alerts or brings them back. Returns the ones it changed. */
@@ -162,7 +167,7 @@ export class Alerts {
 		// one that was dismissed and got worse counts as new
 		const fired = [...next.values()].filter((a) => !a.dismissed && (this.#active.get(a.key)?.dismissed ?? true));
 		// a server that went away has not recovered: its other alerts end quietly
-		const cleared = [...this.#active.values()].filter((a) => !a.dismissed && !next.has(a.key) && this.#store.servers().some((s) => s.id === a.serverId) && (this.#engine.get(a.serverId).up || a.kind === 'offline'));
+		const cleared = [...this.#active.values()].filter((a) => !a.dismissed && !next.has(a.key) && this.#store.find(a.serverId) !== null && (this.#engine.get(a.serverId).up || a.kind === 'offline'));
 		const same = !fired.length && next.size === this.#active.size && [...next].every(([k, a]) => this.#active.get(k)?.message === a.message && this.#active.get(k)?.dismissed === a.dismissed);
 		this.#active = next;
 		if (!same) this.#changed(this.active());

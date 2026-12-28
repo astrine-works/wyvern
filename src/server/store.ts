@@ -47,10 +47,15 @@ export class Store {
 	readonly #db: Db;
 	readonly #vault: Vault;
 	#cache = new Map<number, ServerRow>();
+	// read for every server that is shown or connected to
+	readonly #hostKey;
+	readonly #privateKey;
 
 	constructor(db: Db, vault: Vault) {
 		this.#db = db;
 		this.#vault = vault;
+		this.#hostKey = db.prepare('SELECT type, key, fingerprint FROM host_keys WHERE server_id = ?');
+		this.#privateKey = db.prepare('SELECT private_key FROM credentials WHERE server_id = ?');
 		this.#load();
 	}
 
@@ -77,6 +82,9 @@ export class Store {
 
 	servers(): ServerRow[] {
 		return [...this.#cache.values()];
+	}
+	find(id: number): ServerRow | null {
+		return this.#cache.get(id) ?? null;
 	}
 	server(id: number): ServerRow {
 		const s = this.#cache.get(id);
@@ -146,11 +154,11 @@ export class Store {
 	}
 
 	privateKey(id: number): { key: string; passphrase?: string } {
-		const row = this.#db.prepare('SELECT private_key FROM credentials WHERE server_id = ?').get(id) as { private_key: string };
+		const row = this.#privateKey.get(id) as { private_key: string };
 		return JSON.parse(this.#vault.open(row.private_key, `credential:${id}`));
 	}
 	hostKey(id: number): PinnedKey | null {
-		return (this.#db.prepare('SELECT type, key, fingerprint FROM host_keys WHERE server_id = ?').get(id) as PinnedKey | undefined) ?? null;
+		return (this.#hostKey.get(id) as PinnedKey | undefined) ?? null;
 	}
 	pin(id: number, k: PinnedKey) {
 		this.#db

@@ -2,7 +2,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { bracketMatching, HighlightStyle, indentOnInput, LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, type Text } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import { Save, X } from 'lucide-react';
@@ -45,7 +45,7 @@ const colors = HighlightStyle.define([
 ]);
 
 /** Unsaved text survives leaving the editor, so a stray click on a tab loses nothing. */
-const drafts = new Map<string, { content: string; hash: string | null }>();
+const drafts = new Map<string, { content: () => string; hash: string | null }>();
 addEventListener('beforeunload', (e) => {
 	if (drafts.size) e.preventDefault();
 });
@@ -56,6 +56,7 @@ export default function Editor({ server: s, path, sudo, isNew, created, close }:
 	const view = useRef<EditorView>(null);
 	const hash = useRef<string | null>(null);
 	const saved = useRef('');
+	const clean = useRef<Text>(null); // the saved text, in the form that compares without joining the lines
 	const [file, setFile] = useState<{ content: string; mode: number; owner: string } | null>(null);
 	const [error, setError] = useState<Failure | null>(null);
 	const [dirty, setDirty] = useState(false);
@@ -71,7 +72,7 @@ export default function Editor({ server: s, path, sudo, isNew, created, close }:
 			saved.current = f.content;
 			setDirty(draft !== undefined);
 			if (draft) toast('Your unsaved changes are back');
-			setFile({ content: draft?.content ?? f.content, mode: f.mode, owner: f.owner });
+			setFile({ content: draft?.content() ?? f.content, mode: f.mode, owner: f.owner });
 		} catch (e) {
 			const draft = drafts.get(key);
 			if (draft && draft.hash === null) {
@@ -79,7 +80,7 @@ export default function Editor({ server: s, path, sudo, isNew, created, close }:
 				hash.current = null;
 				saved.current = '';
 				setDirty(true);
-				setFile({ content: draft.content, mode: 0o644, owner: s.user });
+				setFile({ content: draft.content(), mode: 0o644, owner: s.user });
 			} else setError(e as Failure);
 		}
 	};
@@ -88,6 +89,7 @@ export default function Editor({ server: s, path, sudo, isNew, created, close }:
 	const save = async () => {
 		const v = view.current;
 		if (!v || busy) return;
+		const { doc } = v.state;
 		const content = v.state.sliceDoc();
 		const write = (base: string | null) => api.put<{ hash: string }>(`/servers/${s.id}/file`, { path, content, hash: base, sudo });
 		setBusy(true);
@@ -104,9 +106,10 @@ export default function Editor({ server: s, path, sudo, isNew, created, close }:
 			}
 			hash.current = r.hash;
 			if (isNew) created();
-			saved.current = content;
-			const still = v.state.sliceDoc() !== content;
-			if (still) drafts.set(key, { content: v.state.sliceDoc(), hash: r.hash });
+			clean.current = doc;
+			const { state } = v;
+			const still = !state.doc.eq(doc);
+			if (still) drafts.set(key, { content: () => state.sliceDoc(), hash: r.hash });
 			else drafts.delete(key);
 			setDirty(still);
 			toast('Saved');
@@ -142,9 +145,9 @@ export default function Editor({ server: s, path, sudo, isNew, created, close }:
 					keymap.of([{ key: 'Mod-s', preventDefault: true, run: () => (void latestSave.current(), true) }, indentWithTab, ...defaultKeymap, ...searchKeymap, ...historyKeymap]),
 					EditorView.updateListener.of((u) => {
 						if (!u.docChanged) return;
-						const content = u.state.sliceDoc();
-						const changed = content !== saved.current;
-						if (changed) drafts.set(key, { content, hash: hash.current });
+						const { state } = u;
+						const changed = !state.doc.eq(clean.current!);
+						if (changed) drafts.set(key, { content: () => state.sliceDoc(), hash: hash.current });
 						else drafts.delete(key);
 						setDirty(changed);
 					}),
@@ -152,6 +155,7 @@ export default function Editor({ server: s, path, sudo, isNew, created, close }:
 			}),
 		});
 		view.current = v;
+		clean.current = v.state.toText(saved.current);
 		v.focus();
 		void LanguageDescription.matchFilename(languages, path.split('/').at(-1)!)
 			?.load()

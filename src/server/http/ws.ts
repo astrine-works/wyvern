@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Duplex, Readable } from 'node:stream';
 import { parse } from 'hono/utils/cookie';
 import { type RawData, WebSocket, WebSocketServer } from 'ws';
-import type { StreamControl, StreamStatus, ViewMessage } from '../../shared/api.ts';
+import type { PanelEvent, StreamControl, StreamStatus, ViewMessage } from '../../shared/api.ts';
 import { containerShell } from '../actions/containers.ts';
 import { followLog, type LogSource } from '../actions/logs.ts';
 import type { Session } from '../auth.ts';
@@ -58,6 +58,7 @@ export class Sockets {
 	readonly #sessions = new Map<WebSocket, string>();
 	readonly #timer: NodeJS.Timeout;
 	#panel: Panel;
+	#last: { event: PanelEvent; text: string } | null = null;
 
 	constructor(panel: Panel) {
 		this.#panel = panel;
@@ -75,6 +76,12 @@ export class Sockets {
 			alive.add(ws);
 			ws.on('pong', () => alive.add(ws));
 		});
+	}
+
+	/** Every open tab gets the same event, so it is turned into text once. */
+	#text(event: PanelEvent): string {
+		if (this.#last?.event !== event) this.#last = { event, text: JSON.stringify(event) };
+		return this.#last.text;
 	}
 
 	closeSession(id: string) {
@@ -124,7 +131,7 @@ export class Sockets {
 		ws.send(JSON.stringify({ type: 'hello', version, servers: p.views(), alerts: p.alerts.active(), tunnels: p.tunnels.list() }));
 		const off = p.subscribe((e) => {
 			if (ws.bufferedAmount > 8 * HIGH) return ws.terminate(); // it reconnects and starts from a fresh snapshot
-			ws.send(JSON.stringify(e));
+			ws.send(this.#text(e));
 		});
 		ws.on('message', (data) => {
 			const m = json<ViewMessage>(data);

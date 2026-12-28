@@ -72,12 +72,17 @@ export class Auth {
 	readonly #codes = new Limiter(10);
 	/** Setup in progress: the TOTP secret shown to the browser, kept until its first code is confirmed. */
 	#pending: { secret: string; token: string } | null = null;
+	// run for every request
+	readonly #findSession;
+	readonly #touchSession;
 
 	constructor(db: Db, settings: Settings, vault: Vault, skipCode = false) {
 		this.#db = db;
 		this.#settings = settings;
 		this.#vault = vault;
 		this.skipCode = skipCode;
+		this.#findSession = db.prepare('SELECT s.*, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.last_seen > ? AND s.created > ?');
+		this.#touchSession = db.prepare('UPDATE sessions SET last_seen = ? WHERE id = ?');
 	}
 
 	get #owner(): UserRow | undefined {
@@ -169,13 +174,11 @@ export class Auth {
 	}
 	sessionById(id: string): Session | null {
 		const now = Date.now();
-		const row = this.#db
-			.prepare('SELECT s.*, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.last_seen > ? AND s.created > ?')
-			.get(id, now - IDLE, now - LIFETIME) as
+		const row = this.#findSession.get(id, now - IDLE, now - LIFETIME) as
 			| { id: string; user_id: number; last_seen: number; reauth_until: number; name: string }
 			| undefined;
 		if (!row) return null;
-		if (now - row.last_seen > 60_000) this.#db.prepare('UPDATE sessions SET last_seen = ? WHERE id = ?').run(now, id);
+		if (now - row.last_seen > 60_000) this.#touchSession.run(now, id);
 		return { id: row.id, userId: row.user_id, user: row.name, reauthUntil: row.reauth_until };
 	}
 

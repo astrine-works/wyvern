@@ -1,6 +1,26 @@
 @import "tailwindcss";
-@import "inter-ui/inter-variable.css";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
+
+/*
+ * Inter in two parts. The browser checks the last face first, so it fetches the large file only for a letter
+ * that the Latin one lacks, as in a file name in another script. Nothing is set in italic Inter.
+ */
+@font-face {
+	font-family: InterVariable;
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url("../../node_modules/inter-ui/variable/InterVariable.woff2") format("woff2");
+	unicode-range: U+100-52F, U+1C80-2BFF, U+2C60-2C7F, U+2DE0-2E7F, U+A640-A7FF, U+FB00-FB06;
+}
+@font-face {
+	font-family: InterVariable;
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url("../../node_modules/inter-ui/variable-latin/InterVariable-subset.woff2") format("woff2");
+	unicode-range: U+0, U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-200B, U+2010-2027, U+202F-2055, U+2057, U+205F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF;
+}
 
 @theme {
 	--color-*: initial;

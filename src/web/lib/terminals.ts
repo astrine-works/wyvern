@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { onEvent } from './store.ts';
 
 /** Open terminals live outside React, so moving between pages does not end them. */
 export interface Pane {
@@ -37,12 +38,15 @@ export function refresh() {
 	for (const [k, g] of groups) groups.set(k, { ...g });
 	listeners.forEach((l) => l());
 }
-export const useGroup = (server: number) =>
-	useSyncExternalStore(
-		(l) => {
-			listeners.add(l);
-			return () => listeners.delete(l);
-		},
-		() => getGroup(server),
-	);
+const subscribe = (l: () => void) => {
+	listeners.add(l);
+	return () => listeners.delete(l);
+};
+export const useGroup = (server: number) => useSyncExternalStore(subscribe, () => getGroup(server));
+// a removed server has no page left, so nothing could close its terminals and free their scrollback
+onEvent((e) => {
+	if (e.type !== 'server-removed') return;
+	getGroup(e.id).tabs.forEach((t) => t.panes.forEach((p) => p.dispose()));
+	setGroup(e.id, () => none);
+});
 export const liveSessions = () => [...groups.values()].flatMap((g) => g.tabs.flatMap((t) => t.panes)).filter((p) => p.open).length;
