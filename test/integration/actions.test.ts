@@ -307,8 +307,12 @@ test('reboot needs the name and the server comes back', async () => {
 	const boot = debian.exec('systemctl show -P UserspaceTimestampMonotonic; stat -c %Y /proc/1').trim();
 	await panel.post(`/servers/${ids.nopw}/power`, { action: 'reboot', confirm: 'debian-nopw' });
 	await until('it to go down', () => panel.view(ids.nopw).state === 'offline', 60_000);
-	// a container that powers off stays off, where a machine would boot
+	// A container that powers off stays off, where a machine would boot. The panel can lose its session
+	// while the rest is still shutting down, and starting a container that still runs does nothing.
+	await until('the container to stop', () => !debian.running, 120_000);
+	const restarted = Date.now();
 	debian.docker('start', debian.id);
-	await panel.state(ids.nopw, 'online');
+	// retries grow further apart the longer the shutdown took
+	await until('it to be back', () => panel.view(ids.nopw).state === 'online' && panel.view(ids.nopw).since >= restarted, 90_000);
 	assert.notEqual(debian.exec('systemctl show -P UserspaceTimestampMonotonic; stat -c %Y /proc/1').trim(), boot);
 });

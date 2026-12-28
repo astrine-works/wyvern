@@ -132,6 +132,9 @@ export class Target {
 		this.name = name;
 		this.id = execFileSync('docker', ['run', '-d', '--hostname', name, '-p', `127.0.0.1:${this.port}:22`, ...(image === 'alpine' || image === 'fleet' ? limits : systemdArgs), ...args, tag], { encoding: 'utf8' }).trim();
 	}
+	get running() {
+		return execFileSync('docker', ['inspect', '-f', '{{.State.Running}}', this.id], { encoding: 'utf8' }).trim() === 'true';
+	}
 	get ip() {
 		return execFileSync('docker', ['inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', this.id], { encoding: 'utf8' }).trim();
 	}
